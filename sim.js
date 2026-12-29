@@ -151,7 +151,7 @@ export function newGame(save = {}) {
       if (s.prize == 'weapon') { const [word, color] = pick(COLORS); s.weapon = { type: pick(WEAPONS.filter(w => w != s.weapon?.type)), color, name: word } }
       emit('prize', { prize: s.prize }); pay(10 + rnd(11), 'chest'); emit('save') } }
     else if (m == 'camp') { if (s.t > 1.2) { s.sel = s.region; go('go'); emit('chosen') } }
-    else if (m == 'end') { if (s.t > 10) { s.prog = [0, 0, 0, 0, 0]; emit('save'); go('title'); emit('title') } } // a new quest, same shiny gear
+    else if (m == 'end') { if (s.t > 10) { s.prog = [0, 0, 0, 0, 0]; s.gear = [0, 0, 0, 0, 0]; s.armor = s.gold = s.giant = s.zoom = s.buddies = 0; s.weapon = null; emit('save'); go('title'); emit('title') } } // a new quest, from nothing
     else if (m == 'walk') { // close enough? go for it. Otherwise dash ahead
       if ((e.type == 'foe' || e.type == 'gap') && e.d - s.d < REACH) strike()
       else { s.cd = 0.3; s.dash = s.gear[0] ? 0.7 : 0.45; emit('hop') }

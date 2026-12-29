@@ -70,6 +70,10 @@ for (let r = 0; r < 6; r++) { // every region's minions stay in range, and hardl
   assert.equal(count([0, 0, 0, 0, 0]).bounce, 0); const n = count([0, 0, 0, 1, 0]); assert(n.bounce > 3 && n.ouch > 3) // frost shield stops some
   for (const [crown, need] of [[0, 4], [1, 3]]) { const g = boss({ gear: [0, 0, 0, 0, crown] }); g.s.charge = need - 1; assert(!g.full()); g.s.charge = need; g.press(); assert(g.s.beat.blast); assert.equal(g.s.hp, 7 - crown) } // star crown
 }
+{ // after the ending, a new quest starts from nothing
+  const g = newGame({ prog: [3, 3, 3, 3, 3], gear: [1, 1, 1, 1, 1], armor: 8, gold: 99, weapon: { type: 'AXE', color: '#ffffff', name: 'X' } }); g.s.mode = 'end'; g.s.t = 11; g.press()
+  const { mode, prog, gear, armor, gold, weapon } = g.s; assert.deepEqual({ mode, prog, gear, armor, gold, weapon }, { mode: 'title', prog: [0, 0, 0, 0, 0], gear: [0, 0, 0, 0, 0], armor: 0, gold: 0, weapon: null }); assert(g.ev.some(e => e.type == 'save'))
+}
 // Broken saves must not break the game.
 assert.deepEqual(newGame({ prog: [9, 'x', null, -4] }).s.prog, [3, 0, 0, 0, 0])
 assert.equal(REGIONS.length, 6); console.log('ok')
