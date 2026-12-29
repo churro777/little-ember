@@ -1,14 +1,15 @@
 // Plays the whole quest without a screen: node test.mjs
 import assert from 'node:assert'
-import { newGame, wildBoss, minion, REGIONS, WEAPONS } from './sim.js'
+import { newGame, wildBoss, minion, nips, REGIONS, WEAPONS } from './sim.js'
 function play(every, quit) { // quit: reload from the save after every level
-  let g = newGame(), next = 0, t = 0; const prizes = new Set(); const seen = new Set(), levels = []; let at = 0
+  let g = newGame(), next = 0, t = 0; const prizes = new Set(); const seen = new Set(), levels = []; let at = 0, last = false, hits = 0, dodges = 0
   for (; t < 3 * 3600; t += 1 / 60) {
     if (t >= next) { g.press(); next = t + every }
     g.step(1 / 60)
     for (const e of g.ev.splice(0)) {
       if (e.type == 'prize') prizes.add(e.prize)
       if (e.type == 'level') at = t
+      if (e.type == 'hit') { const { dodge, blast } = g.s.beat; assert(!(dodge && last), 'two dodges in a row'); assert(!(dodge && blast), 'a blast always lands'); last = dodge; if (e.foe) { hits++; dodges += dodge } }
       if (e.type == 'win') seen.add(g.foe().name.replace(/ AND PALS?$/, ''))
       if (e.type == 'save' && g.s.mode != 'open') {
         levels.push(t - at)
@@ -20,6 +21,7 @@ function play(every, quit) { // quit: reload from the save after every level
   }
   assert.equal(g.s.mode, 'end', `stuck, pressing every ${every}s, at ${JSON.stringify(g.s)}`)
   for (const r of REGIONS) for (const b of [r.mini, r.boss]) assert(!b || seen.has(b.name)); assert(seen.size > 11); assert(prizes.size >= 3, [...prizes].join()); assert(g.s.armor >= 4, `armor ${g.s.armor}`); assert(g.s.weapon.color); assert(g.s.gold > 600, `only ${g.s.gold} gold`); assert.equal(levels.length, 16); assert.deepEqual(g.s.gear, [1, 1, 1, 1, 1])
+  assert(dodges > 5 && dodges < hits * 0.25, `${dodges} dodges in ${hits}`)
   console.log(`press every ${every}s`, quit ? '(quitting a lot)' : '', `whole quest ${(t / 60).toFixed(0)} min, levels ${(Math.min(...levels) / 60).toFixed(1)} to ${(Math.max(...levels) / 60).toFixed(1)} min`)
 }
 play(0.12); play(0.4); play(0.4, true); play(1); play(3.1); play(7)
@@ -40,8 +42,13 @@ for (let r = 0; r < 6; r++) { // every region's minions stay in range, and hardl
 }
 { // baddies do land hits, only for show: the knight always has life left, and it comes back
   const g = newGame(); g.start(0, 2); g.s.i = g.s.enc.length - 1; g.s.d = g.s.enc.at(-1).d - 9
-  let hits = 0, low = 1; for (let i = 0; i < 60 * 200; i++) { g.s.idle = 0; g.step(1 / 60); hits += g.ev.splice(0).filter(e => e.type == 'ouch').length; low = Math.min(low, g.s.life) }
-  assert(hits > 10); assert(low < 1 && low >= 0.2); g.s.idle = 99; for (let i = 0; i < 60 * 40; i++) { g.s.idle = 99; g.step(1 / 60) } assert.equal(g.s.life, 1)
+  let hits = 0, low = 1, big = 0, winds = 0; for (let i = 0; i < 60 * 200; i++) { g.s.idle = 0; g.step(1 / 60); for (const e of g.ev.splice(0)) { hits += e.type == 'ouch'; big += !!e.big; winds += e.type == 'wind' } low = Math.min(low, g.s.life) }
+  assert(Math.abs(big / winds - 2 / 3) < 0.05, `${big} of ${winds} land`); assert(hits > 10); assert(low < 1 && low >= 0.2); g.s.idle = 99; for (let i = 0; i < 60 * 40; i++) { g.s.idle = 99; g.step(1 / 60) } assert.equal(g.s.life, 1)
+}
+{ // a waiting knight is nipped by the whole gang in turn
+  const g = newGame(); g.start(0, 0); const n = g.s.enc[0].n, who = []; assert(n > 1)
+  for (let i = 0; i < 60 * 20; i++) { g.step(1 / 60); for (const e of g.ev.splice(0)) if (e.type == 'ouch') { assert(!e.big); assert.equal(nips(g.s).k, e.k); who.push(e.k) } }
+  assert.equal(new Set(who).size, n); assert(who.every((k, i) => !i || k != who[i - 1]))
 }
 { // every weapon has its own three moves
   const combo = type => { const g = newGame({ weapon: type && { type, color: '#ffffff', name: 'X' } }), m = []; g.start(0, 0); for (let i = 0; m.length < 3; i++) { assert(i < 9999); if (i % 60 == 0) g.press(); g.step(1 / 60); for (const e of g.ev.splice(0)) if (e.type == 'hit') m.push(g.s.beat.move) } return m.join() }

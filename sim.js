@@ -14,6 +14,13 @@ export const PRIZES = ['giant', 'buddy', 'zoom'], POWER = 14
 export const INTRO = 4.5, PHASE = 7.4, BUMP = 0.6, WIN = { mini: 3, boss: 8 }, GO = 0.9
 export const STOP = { foe: 1.8, gap: 2.6, chest: 1.7, door: 4.5, mini: 5.5, boss: 7.5, camp: 1.9 }
 
+// Minions take turns: the k-th of those still standing has its go, t seconds in (it connects at BUMP). Gangs are quicker.
+export function nips(s) {
+  const e = s.enc[s.i], b = s.beat; if (s.mode != 'beat' || b?.st != 'ready' || s.idle >= IDLE) return null
+  const n = e.type == 'foe' ? e.n - e.row + 1 : s.pals, every = n > 1 ? 1.2 : 2
+  return n ? { k: (Math.floor(b.t / every) + s.turns) % n, t: b.t % every } : null
+}
+const QUICK = 0.85 // the shorter wind-up of a counterattack
 const mini = (name, kind, ...atk) => ({ name, kind, atk, hits: [8] })
 // Big bosses take a grander title every round.
 const boss = (names, kind, ...atk) => ({ names, name: names[0], kind, atk, hits: [10, 10, 10] })
@@ -68,7 +75,7 @@ function encounters(r, l, won) {
 
 export function newGame(save = {}) {
   const five = (a, top) => Array.from({ length: 5 }, (_, i) => Math.max(0, Math.min(top, Number(a?.[i]) || 0)))
-  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, pals: 0, hits: 0, aids: 0, turns: 0, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, life: 1, idle: 0, cd: 0, sel: 0,
+  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, pals: 0, hits: 0, aids: 0, turns: 0, bouts: 0, dodged: false, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, life: 1, idle: 0, cd: 0, sel: 0,
     prog: five(save.prog, 3), gear: five(save.gear, 1), gold: Math.max(0, Math.floor(Number(save.gold)) || 0), armor: Math.max(0, Math.min(8, Math.floor(Number(save.armor)) || 0)), weapon: WEAPONS.includes(save.weapon?.type) && /^#[0-9a-f]{6}$/.test(save.weapon.color) ? save.weapon : null }
   const ev = [], emit = (type, data) => ev.push({ type, ...data })
   const pay = (n, from) => { s.gold += n; emit('gold', { n, from }) } // gold is just for the joy of it
@@ -82,23 +89,28 @@ export function newGame(save = {}) {
   const go = m => { s.mode = m; s.t = 0 }
   const foe = () => { const e = s.enc[s.i]; return e?.type == 'boss' ? REGIONS[s.region].boss : e?.type == 'mini' ? e.wild || REGIONS[s.region].mini : null }
   const embers = () => s.prog.filter(p => p == 3).length
+  const hard = () => Math.min(s.region, embers()) // 0 to 5: the first place, and the first ember, stay easy
   // Unfinished places are open; the golden tree opens once all five embers are found.
   const open = () => embers() == 5 ? [LAST] : [0, 1, 2, 3, 4].filter(r => s.prog[r] < 3)
   // A mini boss uses both its moves. A big boss knows one in phase one, two in phase two and three in phase three.
   const move = b => b && b.atk[s.turns % (b.hits.length > 1 ? s.phase + 1 : b.atk.length)]
-  const beat = st => { if (st == 'wind') s.turns++; s.beat = { st, t: 0, atk: move(foe()) }; if (st == 'wind') { s.beat.lands = s.turns % 2 == 0; s.beat.ice = !!s.gear[3] && s.turns % 4 == 0; emit('wind') } } // the knight rolls clear of every other attack
+  const beat = (st, quick) => { if (st == 'wind') s.turns++; s.beat = { st, t: quick ? WIND - QUICK : 0, atk: move(foe()) }; if (st == 'wind') { s.beat.lands = s.turns % 3 != Math.floor(s.turns / 3) % 3; s.beat.ice = !!s.gear[3] && s.beat.lands && s.turns % 2 == 0; emit('wind') } } // two of three land; the knight rolls clear of the rest
   // Just for show: getting hit knocks the knight back and dips its bar, which never runs out and grows back.
-  const ouch = big => { if (big && s.beat.ice) return emit('bounce'); s.life = Math.max(0.2, s.life - (big ? 0.18 : 0.06) * (1 - 0.25 * wears(1))); emit('ouch', { big }) }
-  // Every press lands. No timing, no missing.
+  const ouch = (big, k = 0) => { if (big && s.beat.ice) return emit('bounce'); s.life = Math.max(0.2, s.life - (big ? 0.25 : 0.08) * (1 - 0.25 * wears(1))); emit('ouch', { big, k }) } // k: which minion
+  // Now and then a baddie dodges or blocks. Never twice running, never the first hit on a boss, never a blast. It still charges the blast.
+  const sly = (e, b, blast) => !blast && !s.giant && !s.dodged && (b ? !s.pals && s.bouts > 0 && chance(0.15 + 0.03 * hard() + 0.05 * s.phase)
+    : e.type == 'foe' && hard() > 1 && !e.sly && e.d - s.d < STOP.foe + 0.5 && chance(0.25))
+  // No timing, no way to press wrong.
   function strike() {
     const e = s.enc[s.i], b = foe(); s.again = false; if (s.mode == 'walk') go('beat')
     const blast = !!b && full()
     s.beat = { st: 'hit', t: 0, atk: move(b), from: s.d, blast, dur: HIT[blast ? 'blast' : e.type], move: COMBOS[s.weapon?.type || 'STICK'][s.hits % 3] }
-    s.hits++
+    s.hits++; s.dodged = s.beat.dodge = sly(e, b, blast); if (s.dodged) e.sly = true
     // helpers go first: three minions per bonk, or one wild pal; a blast or a giant clears them all and hits the boss too
-    s.beat.pal = b ? s.pals : 0; const help = s.beat.help = helper(e, b, blast)
+    s.beat.pal = b ? s.pals : 0; const help = s.beat.help = s.dodged ? null : helper(e, b, blast)
     if (s.pals && !blast && !s.giant) { s.pals = Math.max(0, s.pals - (e.wild ? 1 : 3)); s.charge++ }
-    else if (b) { s.pals = 0; s.hp = Math.max(0, s.hp - (blast ? BLAST + s.gear[4] : 1) - (s.giant ? 1 : 0) - (s.buddies ? 1 : 0)); s.charge = blast ? 0 : s.charge + 1 }
+    else if (s.dodged) s.charge++
+    else if (b) { s.bouts++; s.pals = 0; s.hp = Math.max(0, s.hp - (blast ? BLAST + s.gear[4] : 1) - (s.giant ? 1 : 0) - (s.buddies ? 1 : 0)); s.charge = blast ? 0 : s.charge + 1 }
     if (help) { if (b) s.pals--; emit('aid', { what: help }) }
     emit('hit', { blast, foe: !!b, n: s.hits })
   }
@@ -117,8 +129,11 @@ export function newGame(save = {}) {
     emit('save')
   }
   function landed() {
-    const b = foe(); if (!b) return next()
-    if (s.hp > 0) return beat(s.beat.blast || s.charge == 2 ? 'wind' : 'ready') // the boss gets a turn after every two or three hits
+    const b = foe(), { blast, dodge } = s.beat; if (!b) return dodge ? beat('ready') : next()
+    if (s.hp > 0) { // the boss hits back after every two or three hits, more in later rounds, and often right after a dodge
+      if (blast || s.charge == 2 || (dodge ? chance(0.6) : s.charge == 4 && chance(0.1 * hard() + 0.25 * s.phase))) return beat('wind', !blast)
+      return beat('ready')
+    }
     if (s.phase + 1 < b.hits.length) { s.phase++; s.hp = s.total = b.hits[s.phase]; s.charge = 0; s.pals = 0; s.beat = null; go('phase'); return emit('phase') }
     s.beat = null; go('win'); emit('win'); pay(b.hits.length > 1 ? 50 : 20, 'boss')
   }
@@ -146,7 +161,7 @@ export function newGame(save = {}) {
     }
   }
   function step(dt) {
-    s.t += dt; s.idle += dt; s.life = Math.min(1, s.life + dt * 0.03 * (1 + wears(3))); s.cd = Math.max(0, s.cd - dt)
+    s.t += dt; s.idle += dt; s.life = Math.min(1, s.life + dt * 0.05 * (1 + wears(3))); s.cd = Math.max(0, s.cd - dt)
     const e = s.enc[s.i]
     if (s.mode == 'walk' || s.mode == 'beat') { s.giant = Math.max(0, s.giant - dt); s.zoom = Math.max(0, s.zoom - dt) }
     if (s.mode == 'map') {
@@ -159,7 +174,7 @@ export function newGame(save = {}) {
       if (s.d >= e.d - STOP[e.type]) {
         if (e.type == 'chest' || e.type == 'door') go('wait')
         else if (e.type == 'camp') { finish(); go('camp'); emit('camp') }
-        else if (foe()) { s.phase = s.charge = 0; s.hp = s.total = foe().hits[0]; s.pals = e.pals.length; go('intro'); emit('intro') }
+        else if (foe()) { s.phase = s.charge = s.bouts = 0; s.hp = s.total = foe().hits[0]; s.pals = e.pals.length; go('intro'); emit('intro') }
         else { go('beat'); beat('ready') }
       }
     } else if (s.mode == 'open') { if (s.t > OPEN[e.type]) { if (e.type == 'chest') { if (s.prize == 'buddy') s.buddies = Math.min(3, s.buddies + 1); else if (s.prize in { giant: 1, zoom: 1 }) s[s.prize] = POWER } next() } }
@@ -173,13 +188,13 @@ export function newGame(save = {}) {
     } else if (s.mode == 'beat') {
       const b = s.beat, was = b.t; b.t += dt
       if (b.st == 'wind' && b.lands && was < WIND && b.t >= WIND) ouch(true)
-      if (b.st == 'ready' && s.idle < IDLE && (e.type == 'foe' || s.pals) && was % 2 < BUMP && b.t % 2 >= BUMP) ouch(false) // minions get their bonks in too
-      if (b.st == 'ready') { if (s.again) strike(); else if (foe() && b.t > 1.8 && s.idle < IDLE) beat('wind') } // bosses get bored waiting
-      else if (b.st == 'wind') { if (b.t > WIND + 0.4) beat('ready') }
+      const nip = nips(s); if (nip && nip.t >= BUMP && nip.t - dt < BUMP) ouch(false, nip.k) // minions get their bonks in too
+      if (b.st == 'ready') { if (s.again) strike(); else if (foe() && b.t > 1.5 - 0.2 * s.phase && s.idle < IDLE) beat('wind') } // bosses get bored waiting
+      else if (b.st == 'wind') { if (b.t > WIND + 0.4) { if (s.phase == 2 && !b.combo && chance(0.15 + 0.07 * hard())) { beat('wind', true); s.beat.combo = true } else beat('ready') } } // one-two! in the last round
       else {
         const p = Math.min(1, b.t / b.dur)
         if (e.type == 'gap') s.d = b.from + (e.d + STOP.gap - b.from) * p
-        if (e.type == 'foe') s.d = b.from + Math.max(0, e.d - 1.1 - b.from) * Math.min(1, p * 1.7)
+        if (e.type == 'foe' && !b.dodge) s.d = b.from + Math.max(0, e.d - 1.1 - b.from) * Math.min(1, p * 1.7)
         if (p == 1) landed()
       }
     }

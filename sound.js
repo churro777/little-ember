@@ -52,7 +52,10 @@ export const sfx = {
   open: () => { tone(70, 95, 1.6, 0.3, 'sine', 0, 0.5); chime([0, 4, 7, 12, 16], 0.2) },
   intro: () => { for (let i = 0; i < 3; i++) tone(75, 38, 1.4, 0.6, 'sine', i * 1.6) },
   phase: () => { tone(60, 90, 4, 0.4, 'sine', 0, 2); hiss(200, 1500, 5, 0.12, 0, 3.5); chime([0, 7, 12, 19, 24], 0.35, 0.16) },
-  ouch: big => { tone(big ? 130 : 210, big ? 60 : 120, big ? 0.5 : 0.25, big ? 0.35 : 0.15, 'sine'); if (big) hiss(400, 120, 0.4, 0.1) },
+  ouch: big => { // a deep soft thump and a little "oof"
+    if (big) { tone(98, 36, 0.8, 0.5, 'sine'); hiss(380, 80, 0.6, 0.16); tone(330, 190, 0.28, 0.08, 'triangle', 0.08, 0.04) } else { tone(200, 90, 0.25, 0.24, 'sine'); tone(380, 260, 0.16, 0.05, 'triangle', 0.04, 0.03) }
+  },
+  dodge: guard => { if (guard) { tone(520, 490, 0.35, 0.09); tone(787, 760, 0.25, 0.05, 'sine') } else hiss(300, 1100, 0.35, 0.16, 0, 0.1) }, // a soft clank, or a swish
   ice: () => chime([19, 24, 31], 0.07, 0.1),
   aid: what => what == 'moon' ? chime([12, 19], 0.1, 0.12) : hiss(300, 1100, 0.45, 0.14, 0, 0.15),
   thud: () => { tone(85, 32, 1.2, 0.6, 'sine'); hiss(500, 90, 0.9, 0.25) },
