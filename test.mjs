@@ -1,6 +1,6 @@
 // Plays the whole quest without a screen: node test.mjs
 import assert from 'node:assert'
-import { newGame, wildBoss, minion, REGIONS } from './sim.js'
+import { newGame, wildBoss, minion, REGIONS, WEAPONS } from './sim.js'
 function play(every, quit) { // quit: reload from the save after every level
   let g = newGame(), next = 0, t = 0; const prizes = new Set(); const seen = new Set(), levels = []; let at = 0
   for (; t < 3 * 3600; t += 1 / 60) {
@@ -42,6 +42,10 @@ for (let r = 0; r < 6; r++) { // every region's minions stay in range, and hardl
   const g = newGame(); g.start(0, 2); g.s.i = g.s.enc.length - 1; g.s.d = g.s.enc.at(-1).d - 9
   let hits = 0, low = 1; for (let i = 0; i < 60 * 200; i++) { g.s.idle = 0; g.step(1 / 60); hits += g.ev.splice(0).filter(e => e.type == 'ouch').length; low = Math.min(low, g.s.life) }
   assert(hits > 10); assert(low < 1 && low >= 0.2); g.s.idle = 99; for (let i = 0; i < 60 * 40; i++) { g.s.idle = 99; g.step(1 / 60) } assert.equal(g.s.life, 1)
+}
+{ // every weapon has its own three moves
+  const combo = type => { const g = newGame({ weapon: type && { type, color: '#ffffff', name: 'X' } }), m = []; g.start(0, 0); for (let i = 0; m.length < 3; i++) { assert(i < 9999); if (i % 60 == 0) g.press(); g.step(1 / 60); for (const e of g.ev.splice(0)) if (e.type == 'hit') m.push(g.s.beat.move) } return m.join() }
+  assert.equal(new Set([null, ...WEAPONS].map(combo)).size, 7)
 }
 // Broken saves must not break the game.
 assert.deepEqual(newGame({ prog: [9, 'x', null, -4] }).s.prog, [3, 0, 0, 0, 0])

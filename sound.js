@@ -38,9 +38,15 @@ export const sfx = {
   chosen: () => chime([0, 7, 12, 15]),
   hop: () => tone(240, 380, 0.15, 0.12),
   wind: () => tone(hz(-24), hz(-14), 1.4, 0.16, 'triangle', 0, 0.9),
-  hit(n, foe, blast) { // each bonk is the next note of a little tune
+  hit(n, foe, blast, w) { // each bonk is the next note of a little tune
     const k = [0, 3, 5, 7, 10, 12, 10, 7][n % 8]; tone(hz(k + 12), hz(k + 12), 0.5, 0.2, 'triangle', 0.1); hiss(500, 1500, 0.16, 0.1)
-    if (blast) { chime([0, 7, 12, 19], 0.06, 0.2); tone(90, 40, 0.9, 0.6, 'sine', 0.5); hiss(300, 900, 0.6, 0.25, 0.4) } else tone(foe ? 130 : 220, 60, 0.25, 0.4, 'sine', 0.2)
+    if (blast) { chime([0, 7, 12, 19], 0.06, 0.2); tone(90, 40, 0.9, 0.6, 'sine', 0.5); hiss(300, 900, 0.6, 0.25, 0.4) } else if (w == 'SWORD') { hiss(1400, 4500, 0.2, 0.12, 0.06); tone(190, 80, 0.2, 0.3, 'sine', 0.2) }
+    else if (w == 'HAMMER') { tone(100, 36, 0.6, 0.6, 'sine', 0.2); hiss(400, 100, 0.35, 0.18, 0.2) }
+    else if (w == 'AXE') { hiss(350, 1100, 0.35, 0.2, 0.02, 0.12); tone(140, 55, 0.3, 0.45, 'sine', 0.2) }
+    else if (w == 'SPEAR') { hiss(2200, 900, 0.12, 0.1, 0.12); tone(300, 130, 0.14, 0.3, 'triangle', 0.2) }
+    else if (w == 'WAND') { chime([k + 19, k + 24, k + 31], 0.07, 0.07); tone(200, 110, 0.25, 0.2, 'sine', 0.22) }
+    else if (w == 'LOLLIPOP') { tone(170, 520, 0.2, 0.25, 'sine', 0.02); tone(420, 150, 0.22, 0.3, 'sine', 0.2) }
+    else tone(foe ? 130 : 220, 60, 0.25, 0.4, 'sine', 0.2)
   },
   coin: i => tone(hz(24 + [0, 4, 7, 12][i % 4]), hz(24 + [0, 4, 7, 12][i % 4]), 0.35, 0.07, 'sine'),
   open: () => { tone(70, 95, 1.6, 0.3, 'sine', 0, 0.5); chime([0, 4, 7, 12, 16], 0.2) },

@@ -6,6 +6,8 @@ export const HIT = { foe: 0.45, gap: 0.9, mini: 0.6, boss: 0.6, blast: 1 }, OPEN
 // Chests are a surprise: the next piece of armor (a steel set, then the same again in gold), a made-up weapon,
 // or a power. The very first chest is always armor.
 export const ARMOR = ['BOOTS', 'CHESTPLATE', 'GLOVES', 'HELMET'], WEAPONS = ['SWORD', 'HAMMER', 'AXE', 'SPEAR', 'WAND', 'LOLLIPOP']
+// Every weapon has its own three moves, one after another. STICK is for before the first weapon.
+export const COMBOS = { STICK: ['bonk', 'bonk', 'leap'], SWORD: ['slash', 'backslash', 'whirl'], HAMMER: ['slam', 'spinslam', 'flipslam'], AXE: ['reap', 'backreap', 'cyclone'], SPEAR: ['poke', 'jabs', 'vault'], WAND: ['star', 'stars', 'starspin'], LOLLIPOP: ['boing', 'boingspin', 'boingflip'] }
 export const AMBER = { type: 'SWORD', color: '#ffab40', name: 'AMBER' } // from the Great Stag
 // Powers: a giant knight, a buddy who fights too, super speed.
 export const PRIZES = ['giant', 'buddy', 'zoom'], POWER = 14
@@ -84,7 +86,7 @@ export function newGame(save = {}) {
   function strike() {
     const e = s.enc[s.i], b = foe(); s.again = false; if (s.mode == 'walk') go('beat')
     const blast = !!b && s.charge >= CHARGE
-    s.beat = { st: 'hit', t: 0, atk: move(b), from: s.d, blast, dur: HIT[blast ? 'blast' : e.type], move: ['leap', 'spin', 'dash'][s.hits % 3] }
+    s.beat = { st: 'hit', t: 0, atk: move(b), from: s.d, blast, dur: HIT[blast ? 'blast' : e.type], move: COMBOS[s.weapon?.type || 'STICK'][s.hits % 3] }
     s.hits++
     // helpers go first: three minions per bonk, or one wild pal; a blast or a giant clears them all and hits the boss too
     s.beat.pal = b ? s.pals : 0
