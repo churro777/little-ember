@@ -287,7 +287,7 @@ function actLevel(dt) {
     const knock = b?.st == 'hit' && b.blast && foe ? sin(PI * clamp((b.t / b.dur - 0.45) / 0.55)) * 1.6 : 0
     let z = -boss.d + (won ? 0 : fwd - knock), y = moving ? abs(sin(clock * 4.5)) * 0.22 * steps : 0
     // How a boss changes, all in plain sight: it sinks to the ground, beaten; then the new power spreads over it, piece by piece; then it rises.
-    const h = boss.head; boss.headX ??= h.rotation.x
+    const h = boss.head; if (h) boss.headX ??= h.rotation.x // the twins have two
     if (spec) {
       const down = ease(s.t / 1.1) * (1 - ease((s.t - 4.5) / 1)), lift = spec.prop == 'moon' ? 1.2 : t0 + 0.6
       y -= down * size * (boss.quad ? 0.72 : 0.58); lean(boss.root, 'x', down * (boss.quad ? 0.06 : 0.16), dt); boss.legs.forEach((l, i) => { l.rotation.x = down * (boss.quad && i < 2 ? -1.1 : 1.1) })
@@ -296,7 +296,7 @@ function actLevel(dt) {
         if (spec.prop == 'moon') { const q = ease((s.t - 1.3) / 1.7), gulp = ease((s.t - 2.75) / 0.5); tip.set(0, 3.3, 2.3); boss.body.localToWorld(tip); p.position.set(mix(5, tip.x, q), mix(17, tip.y, q), mix(-boss.d - 6, tip.z, q)); p.scale.setScalar(max(0.001, size * mix(1.5, 0.55, q) * (1 - gulp))) }
         else { const out = ease((s.t - 1.5) / 1.4), up = ease((s.t - 2.9) / 1.3); tip.set(0, mix(1.75, 4.6, up), mix(0.4, 1.9, out) - up * 0.6); boss.body.localToWorld(tip); p.position.copy(tip); p.rotation.set(PI / 2 * (1 - up), up * 2 * PI, 0); p.scale.setScalar(max(0.001, size * 0.8 * ease((s.t - 1.4) / 0.5) * (1 - ease((s.t - 5.4) / 0.8)))) } }
       if (s.t >= 5.2 && s.t - dt < 5.2) { sfx.thud(); burst(v3.set(0, 1, -boss.d), 40, 6, 2) }
-    } else { for (const k in props) props[k].visible = false; h.rotation.x += (boss.headX - h.rotation.x) * min(1, dt * 5) }
+    } else { for (const k in props) props[k].visible = false; if (h) h.rotation.x += (boss.headX - h.rotation.x) * min(1, dt * 5) }
     shed(dt, spec, size, t0)
     boss.grow.forEach((_, i) => grown(boss, i, won || s.phase > i + 1 ? 1 : s.phase == i + 1 ? change : 0))
     if (spec) { at.set(...spec.at); boss.body.localToWorld(at) }
