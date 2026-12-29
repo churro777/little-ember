@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { newGame, minion, ARMOR, AMBER, DOES, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP } from './sim.js'
+import { newGame, minion, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP } from './sim.js'
 import { knight, armorPiece, weapon, form, grown, CHANGE, blade, moonball, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { audio, music, sfx, sleep } from './sound.js'
@@ -96,7 +96,7 @@ let worn = ''; const outfit = () => s.armor + (s.weapon ? s.weapon.type + s.weap
 let buds = [], heroSize = 1, trail = 0
 
 // ---------- levels ----------
-let level = null, map = null, foes = [], friends = [], boss = null, clock = 0, walked = 0, hop = 0, bannerT = 0, after = '', bossScale = 1
+let level = null, map = null, foes = [], friends = [], boss = null, clock = 0, walked = 0, hop = 0, bannerT = 0, bossScale = 1
 const KINDS = REGIONS.slice(0, LAST).map(r => r.boss.kind)
 const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.65, dragon: 1.6, lion: 1.8, king: 1.75 }
 const look = new T.Vector3(), camAt = new T.Vector3(), camTo = new T.Vector3(), v3 = new T.Vector3()
@@ -120,7 +120,7 @@ function loadTitle() { s.region = 0; s.i = 0; s.enc = [{ type: 'foe', d: 400 }];
 function loadEnd() { KINDS.forEach((k, i) => { if (!friends[i]) addFriend(k, 0, 0) }); sky.look(5, 1); sky.tree(1, true) }
 function snap() { camera(1, 0); cam.position.copy(camAt); look.copy(camTo) }
 function veil(f) { el('veil').style.opacity = 1; setTimeout(() => { f(); el('veil').style.opacity = 0 }, 650) }
-function banner(text, secs = 2.5, next = '') { show('banner', true, text); bannerT = secs; after = next } // next: a second, short one
+function banner(text, secs = 2.5) { show('banner', true, text); bannerT = secs }
 const sub = text => show('sub', !!text, text || undefined)
 
 let loading = false
@@ -140,7 +140,7 @@ function on(e) {
   else if (e.type == 'hit') sfx.hit(e.n, e.foe, e.blast, s.weapon?.type)
   else if (e.type == 'open') sfx.open()
   else if (e.type == 'gold') { if (e.from == 'chest') spill(v3.set(0, 0.8, -s.enc[s.i].d), e.n, 0.35); else if (e.from == 'boss') spill(v3.copy(boss.root.position).setY(3), e.n, 0.3); else spill(v3.copy(hero.root.position).setY(0.8), e.n) }
-  else if (e.type == 'prize') { if (e.prize == 'armor') { const k = (s.armor - 1) % 4, shiny = s.armor > 4; prizes['armor' + k].shiny(shiny); banner((shiny ? 'GOLDEN ' : '') + ARMOR[k], 1.7, DOES[ARMOR[k]]) } else if (e.prize == 'weapon') { const p = prizes.weapon; if (p.children[1]) p.remove(p.children[1]); const w = weapon(s.weapon); w.rotation.x = -PI / 2; w.position.y = -0.6; p.add(w); banner(s.weapon.name + ' ' + s.weapon.type, 2.2) } else banner(PRIZE[e.prize], 2); if (e.prize == 'buddy' && buds.length < 3) { const f = puff(s.region, { ...minion(s.region), color: ['#ffd166', '#ff9ec4', '#8fe0ff'][buds.length] }); f.root.position.set(0, 0.6, -s.enc[s.i].d); f.hop = 1; scene.add(f.root); buds.push(f) } }
+  else if (e.type == 'prize') { if (e.prize == 'armor') { const k = (s.armor - 1) % 4, shiny = s.armor > 4; prizes['armor' + k].shiny(shiny); banner((shiny ? 'GOLDEN ' : '') + ARMOR[k], 2.2) } else if (e.prize == 'weapon') { const p = prizes.weapon; if (p.children[1]) p.remove(p.children[1]); const w = weapon(s.weapon); w.rotation.x = -PI / 2; w.position.y = -0.6; p.add(w); banner(s.weapon.name + ' ' + s.weapon.type, 2.2) } else banner(PRIZE[e.prize], 2); if (e.prize == 'buddy' && buds.length < 3) { const f = puff(s.region, { ...minion(s.region), color: ['#ffd166', '#ff9ec4', '#8fe0ff'][buds.length] }); f.root.position.set(0, 0.6, -s.enc[s.i].d); f.hop = 1; scene.add(f.root); buds.push(f) } }
   else if (e.type == 'intro') sfx.intro()
   else if (e.type == 'phase') { sfx.phase(); s.phase == 1 ? sky.look(5, 0.2) : sky.look(s.region, 1); // night falls, then a golden dawn
      burst(boss.root.position, 40, 6, 2)
@@ -439,7 +439,7 @@ function camera(dt, k = 1) {
 }
 
 function hud(dt) {
-  if (bannerT > 0 && (bannerT -= dt) <= 0) after ? banner(after, 1.7) : show('banner', false)
+  if (bannerT > 0 && (bannerT -= dt) <= 0) show('banner', false)
   const m = s.mode, foe = game.foe(), e = s.enc[s.i]; show('title', m == 'title' && !loading)
   sub(loading ? '' : m == 'title' ? 'PRESS' : m == 'map' && map ? REGIONS[s.sel].name : '')
   show('life', !loading && !!e && m in { walk: 1, beat: 1, wait: 1, open: 1, intro: 1, phase: 1, win: 1 }); el('blood').style.width = s.life * 100 + '%'
@@ -449,10 +449,10 @@ function hud(dt) {
     if (el('name').textContent != name) el('name').textContent = name
     if (el('fill').style.width != w) el('fill').style.width = w
   }
-  const cue = (at, text, next) => { if (s.t >= at && s.t - dt < at) banner(text, next ? 1.7 : 3, next) }
+  const cue = (at, text) => { if (s.t >= at && s.t - dt < at) banner(text, 3) }
   if (m == 'intro') cue(0.6, foe.name)
   if (m == 'phase') cue(5.2, foe.names[s.phase])
-  if (m == 'win') { cue(0.6, e.type == 'mini' ? 'NEW FRIEND' : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(4.2, REGIONS[s.region].gear, DOES[REGIONS[s.region].gear]); if (s.t > 4.2 && s.t - dt <= 4.2) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g, s.armor, s.region == 2 ? AMBER : s.weapon); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
+  if (m == 'win') { cue(0.6, e.type == 'mini' ? 'NEW FRIEND' : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(4.2, REGIONS[s.region].gear); if (s.t > 4.2 && s.t - dt <= 4.2) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g, s.armor, s.region == 2 ? AMBER : s.weapon); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
   if (m == 'end') cue(2, 'LITTLE EMBER')
 }
 

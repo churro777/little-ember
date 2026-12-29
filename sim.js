@@ -8,9 +8,6 @@ export const HIT = { foe: 0.45, gap: 0.9, mini: 0.6, boss: 0.6, blast: 1 }, OPEN
 export const ARMOR = ['BOOTS', 'CHESTPLATE', 'GLOVES', 'HELMET'], WEAPONS = ['SWORD', 'HAMMER', 'AXE', 'SPEAR', 'WAND', 'LOLLIPOP']
 // Every weapon has its own three moves, one after another. STICK is for before the first weapon.
 export const COMBOS = { STICK: ['bonk', 'bonk', 'leap'], SWORD: ['slash', 'backslash', 'whirl'], HAMMER: ['slam', 'spinslam', 'flipslam'], AXE: ['reap', 'backreap', 'cyclone'], SPEAR: ['poke', 'jabs', 'vault'], WAND: ['star', 'stars', 'starspin'], LOLLIPOP: ['boing', 'boingspin', 'boingflip'] }
-// What each earned thing does, all by itself. Gold armor does the same, stronger.
-export const DOES = { BOOTS: 'RUN FASTER', CHESTPLATE: 'HITS HURT LESS', GLOVES: 'MORE GOLD', HELMET: 'HEAL FASTER',
-  'LEAF CAPE': 'YOU CAN GLIDE', 'MOON HORNS': 'A MOON HELPS YOU', 'AMBER SWORD': 'EMBER WAVES', 'FROST SHIELD': 'ICE BLOCKS HITS', 'STAR CROWN': 'STARS HELP YOU' }
 export const AMBER = { type: 'SWORD', color: '#ffab40', name: 'AMBER' } // from the Great Stag
 // Powers: a giant knight, a buddy who fights too, super speed.
 export const PRIZES = ['giant', 'buddy', 'zoom'], POWER = 14
