@@ -46,8 +46,8 @@ function encounters(r, l, won) {
   if (l == 0 && r != LAST) path.splice(path.length - rnd(3), 0, 'wild') // a surprise boss near the end
   path.push(...(r == LAST || l == 2 ? ['door', 'boss'] : l == 1 ? ['mini', 'camp'] : ['camp']))
   const big = t => t == 'mini' || t == 'wild'
-  // helpers standing beside a boss: wild bosses bring wild pals, the others bring minions
-  const helpers = type => type == 'wild' ? Array.from({ length: Math.min(2, Math.ceil(won / 2)) }, () => ({ wild: wildBoss().look })) : type == 'mini' ? Array.from({ length: Math.min(3, won) }, () => ({ minion: minion() })) : type == 'boss' ? Array.from({ length: Math.min(4, won + 1) }, () => ({ minion: minion() })) : []
+  // helpers standing beside a boss: wild bosses bring wild pals, the others hide behind a swarm of minions
+  const helpers = type => type == 'wild' ? Array.from({ length: Math.min(2, Math.ceil(won / 2)) }, () => ({ wild: wildBoss().look })) : type == 'mini' ? Array.from({ length: 3 + won }, () => ({ minion: minion() })) : type == 'boss' ? Array.from({ length: Math.min(9, 5 + won) }, () => ({ minion: minion() })) : []
   let d = 0, row = 0
   return path.map((type, i) => {
     // minions line up side by side, in wider and wider rows
@@ -82,9 +82,9 @@ export function newGame(save = {}) {
     const blast = !!b && s.charge >= CHARGE
     s.beat = { st: 'hit', t: 0, atk: move(b), from: s.d, blast, dur: HIT[blast ? 'blast' : e.type], move: ['leap', 'spin', 'dash'][s.hits % 3] }
     s.hits++
-    // helpers go first, one per bonk; a blast or a giant clears them all and hits the boss too
+    // helpers go first: three minions per bonk, or one wild pal; a blast or a giant clears them all and hits the boss too
     s.beat.pal = b ? s.pals : 0
-    if (s.pals && !blast && !s.giant) { s.pals--; s.charge++ }
+    if (s.pals && !blast && !s.giant) { s.pals = Math.max(0, s.pals - (e.wild ? 1 : 3)); s.charge++ }
     else if (b) { s.pals = 0; s.hp = Math.max(0, s.hp - (blast ? BLAST : 1) - (s.giant ? 1 : 0) - (s.buddies ? 1 : 0)); s.charge = blast ? 0 : s.charge + 1 }
     emit('hit', { blast, foe: !!b, n: s.hits })
   }

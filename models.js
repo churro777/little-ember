@@ -187,5 +187,6 @@ export function puff(r, look) { // little round baddie: any colour, size and hat
   if (look.hat == 3) add(p.head, 'cone', shine('#a9e4ff', 0.4), [0, 0.6, 0], [0.3, 0.7, 0.3])
   if (look.hat == 4) for (const k of [-1, 1]) { const w = wing(b, k, '#ffffff', m, 0.4); w.position.set(k * 0.4, 0.6, -0.1); p.wings.push(w) }
   if (look.hat == 5) for (const k of [-1, 1]) add(p.head, 'cone', gold(), [k * 0.3, 0.45, 0], [0.1, 0.4, 0.1], [0, 0, -k * 0.4])
+  p.root.traverse(o => { if (o.isMesh) o.castShadow = false }); b.children[0].castShadow = true // just the round body: cheap shadows for big crowds
   return p
 }

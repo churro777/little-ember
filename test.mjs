@@ -30,10 +30,10 @@ const names = new Set(Array.from({ length: 300 }, () => { const w = wildBoss(); 
 for (const e of newGame({ prog: [3, 3, 3, 3, 0] }).s.prog) assert(e <= 3)
 const crowd = prog => { const g = newGame({ prog }); g.start(4, 0); const e = g.s.enc; return [Math.max(...e.map(q => q.row)), e.find(q => q.wild).pals.length] }
 assert.equal(crowd([0, 0, 0, 0, 0])[1], 0); assert.equal(crowd([3, 3, 3, 3, 0])[1], 2) // crowds grow with embers
-{ // one bonk, one helper gone; the boss is only hurt once they are
+{ // a bonk clears three minions; the boss is only hurt once they are
   const g = newGame({ prog: [3, 3, 0, 0, 0] }); g.start(2, 2); g.s.i = g.s.enc.length - 1; g.s.d = g.s.enc.at(-1).d - 9
   while (g.s.mode != 'beat' || g.s.beat.st != 'ready') g.step(1 / 60)
-  const n = g.s.pals, hp = g.s.hp; assert.equal(n, 3); g.press(); assert.equal(g.s.pals, n - 1); assert.equal(g.s.hp, hp)
+  const n = g.s.pals, hp = g.s.hp; assert.equal(n, 7); g.press(); assert.equal(g.s.pals, n - 3); assert.equal(g.s.hp, hp)
 }
 // Broken saves must not break the game.
 assert.deepEqual(newGame({ prog: [9, 'x', null, -4] }).s.prog, [3, 0, 0, 0, 0])

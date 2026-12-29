@@ -97,7 +97,7 @@ function loadLevel() {
   clear(); level = buildLevel(s.region, s.enc); scene.add(level.group)
   s.enc.forEach((e, i) => {
     if (e.type == 'foe') { const f = puff(s.region, e.look); f.i = i; f.look = e.look; f.root.position.set(0, 0, -e.d); scene.add(f.root); foes.push(f) }
-    if (e.type == 'mini' || e.type == 'boss') { const pals = e.pals.map(q => { const f = q.wild ? creature('wild', q.wild) : puff(s.region, q.minion); f.wild = q.wild; f.size = q.wild ? q.wild.size * 0.8 : q.minion.size * 1.15; scene.add(f.root); return f }), who = e.wild || REGIONS[s.region][e.type]; boss = creature(who.kind, who.look); boss.kind = who.kind; boss.pals = pals; boss.left = pals.length; boss.d = e.d; boss.big = who.look?.size || SIZE[boss.kind]; boss.root.position.set(0, 0, -e.d); if (boss.dark) { boss.dark[0].color.set('#4a4668'); boss.dark[1].color.set('#2f2c49') } boss.root.scale.setScalar(boss.big); scene.add(boss.root) }
+    if (e.type == 'mini' || e.type == 'boss') { const pals = e.pals.map(q => { const f = q.wild ? creature('wild', q.wild) : puff(s.region, q.minion); f.wild = q.wild; f.size = q.wild ? q.wild.size * 0.8 : 0.75 + q.minion.size * 0.25; scene.add(f.root); return f }), who = e.wild || REGIONS[s.region][e.type]; boss = creature(who.kind, who.look); boss.kind = who.kind; boss.pals = pals; boss.left = pals.length; boss.d = e.d; boss.big = who.look?.size || SIZE[boss.kind]; boss.root.position.set(0, 0, -e.d); if (boss.dark) { boss.dark[0].color.set('#4a4668'); boss.dark[1].color.set('#2f2c49') } boss.root.scale.setScalar(boss.big); scene.add(boss.root) }
   })
   motes.material.color.set(MOTE[s.region]); sky.look(s.region, 0); sky.tree(game.embers() / 5, s.region == LAST)
   wear(); hero.root.visible = true; bossScale = 1; snap()
@@ -167,7 +167,7 @@ function actHero(dt) {
     if (e.type == 'gap') { y = arc * 2; armR = -2.5 * arc }
     else if (b.blast) { armR = -2.9 * (1 - ease((q - 0.25) / 0.2)) - 0.4; y = arc * 0.5; twist = ease(q / 0.5) * 2 * PI }
     else {
-      if (foe && boss) { b.aim ??= b.pal ? boss.pals[b.pal - 1].root.position.x : boss.x || 0; side = arc * (b.pal ? 1 : 0.8) * b.aim } else if (e.type == 'foe') side = arc * e.x; fwd = foe ? arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2) - (b.pal && !boss.pals[0].wild ? 0.9 : 0)) : 0; armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
+      if (foe && boss) { b.aim ??= b.pal ? boss.pals[max(0, b.pal - (boss.pals[0].wild ? 1 : 2))].root.position.x : boss.x || 0; side = arc * (b.pal ? 1 : 0.8) * b.aim } else if (e.type == 'foe') side = arc * e.x; fwd = foe ? arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2) - (b.pal && !boss.pals[0].wild ? 1.4 : 0)) : 0; armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
       if (b.move == 'leap') y = arc * (foe ? 2 : 1); else if (b.move == 'spin') { y = arc * 0.7; twist = ease(q / 0.7) * 2 * PI; armR = -1.5 } else { spin = -ease(q / 0.6) * 2 * PI; y = arc * 0.4 }
     }
   } else if (b?.st == 'wind') { // dodges all by itself
@@ -188,7 +188,7 @@ function flyOff(f, dt, size) { // wheee
   const r = f.root; f.fly += dt; const q = f.fly / 0.9; r.visible = q < 1; if (!r.visible) return
   r.position.x += f.way * 6 * dt; r.position.z -= 9 * dt; r.position.y = 0.3 + sin(PI * q) * 3; r.rotation.x -= 9 * dt; r.scale.setScalar(size * (1 - ease((q - 0.7) / 0.3) * 0.99))
 }
-// Helpers beside a boss. Each bonk sends one flying, then it's the boss's turn. They come back for each new phase.
+// Helpers beside a boss. Each bonk sends some flying (three minions, or one wild pal), then it's the boss's turn. They come back for each new phase.
 function actPals(dt) {
   const b = s.beat, n = boss.pals.length; if (!n) return
   const here = !!game.foe() && !boss.friend, landing = b?.st == 'hit' && b.t < b.dur * 0.4
@@ -199,8 +199,8 @@ function actPals(dt) {
     if (i >= boss.left && !f.fly) launch(f, i)
     if (f.fly) return flyOff(f, dt, f.size)
     r.visible = boss.root.visible; if (!r.visible) return
-    const t = clock + i * 1.3, slot = (i % 2 ? 1 : -1) * (1 + (i >> 1) * 0.55), fwd = actCreature(f, dt, f.size * max(0.001, back), here && b?.st == 'wind' ? { ...b, atk: big ? b.atk : 'charge' } : null, 4)
-    r.position.set(slot * (big ? 3.4 : boss.big > 1.6 ? 4 : 2.9) + sin(t * 1.2) * 0.5 + (boss.x || 0) * 0.4, abs(sin(t * (big ? 2.5 : 5))) * (big ? 0.15 : 0.4), -boss.d + (big ? 0.3 : 2.2) + fwd); f.face = Math.atan2(-r.position.x, 7)
+    const t = clock + i * 1.3, slot = big ? (i % 2 ? 1 : -1) * 3.4 : (i - (n - 1) / 2) * (boss.big > 1.5 ? 1.45 : 1.25), fwd = actCreature(f, dt, f.size * max(0.001, back), here && b?.st == 'wind' ? { ...b, atk: big ? b.atk : 'charge' } : null, 4)
+    r.position.set(slot + sin(t * 1.2) * (big ? 0.5 : 0.2) + (boss.x || 0) * (big ? 0.4 : 0.15), abs(sin(t * (big ? 2.5 : 5))) * (big ? 0.15 : 0.4), -boss.d + (big ? 0.3 : boss.big > 1.5 ? 3.1 + (i % 2) * 0.8 : 2.1 + (i % 2) * 0.7) + fwd * (big ? 1 : 0.6)); f.face = Math.atan2(-r.position.x, 7)
   })
 }
 function actMinion(f, dt) {
