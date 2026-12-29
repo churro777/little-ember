@@ -195,7 +195,7 @@ export function makeMap() {
     g.position.set(x, 0, z); add(g, 'tube', LAND[i].a, [0, -0.15, 0], [2.5, 0.35, 2.3]); add(g, 'cone', LAND[i].stone, [0, -1.5, 0], [2.4, 2.6, 2.2], [PI, 0, 0]); deco[i](g)
     const mine = new Map() // own copies of the paints, so each island can dim by itself
     g.traverse(o => { if (!o.isMesh) return; if (!mine.has(o.material)) { const m = o.material.clone(); m.userData = { c: m.color.clone(), e: m.emissiveIntensity }; own.push(m); mine.set(o.material, m) } o.material = mine.get(o.material) })
-    const ember = new T.Group(), fl = add(ember, 'cone', mat('#ffb347', 2), [0, 0, 0], [0.2, 0.7, 0.2]), h = glow('#ff9a3c', 2.4, 0.7); own.push(h.material); fl.castShadow = false; ember.add(h); ember.position.set(1.5, 0.9, 1.6); ember.visible = false; g.add(ember)
+    const ember = new T.Group(), fl = add(ember, 'cone', mat('#ffb347', 2), [0, 0, 0], [0.2, 0.7, 0.2]), h = glow('#ff9a3c', 2.4, 0.7); own.push(h.material); fl.castShadow = false; ember.add(h); ember.position.set(0.4, 1.5, 1.9); ember.visible = false; g.add(ember)
     group.add(g); isles.push({ g, ember, paints: [...mine.values()], k: 0.6 }); places.push(new T.Vector3(x, [1.6, 2.2, 2.3, 3, 2.6, 4.4][i], z))
   }
   const halo = glow('#ffc65c', 9, 0.2); halo.position.y = 3; group.add(halo); own.push(halo.material)
@@ -205,10 +205,10 @@ export function makeMap() {
     update(t, prog, open) {
       const e = 1 - Math.exp(-max(0, min(0.1, t - last)) * 3); last = t; let n = 0; for (const p of prog) if (p == 3) n++
       for (let i = 0; i < 6; i++) {
-        const o = isles[i], on = i == sel, k = on ? 1.25 : open.includes(i) ? 0.8 : i < 5 && prog[i] == 3 ? 0.7 : 0.4
+        const o = isles[i], on = i == sel, k = on ? 1.25 : open.includes(i) ? 0.95 : i < 5 && prog[i] == 3 ? 0.16 : 0.4
         o.k += (k - o.k) * e; o.g.position.y += ((on ? 0.8 : 0) + 0.08 * sin(t * 0.8 + i) - o.g.position.y) * e; const s = o.g.scale.x + ((on ? 1.14 : 1) - o.g.scale.x) * e; o.g.scale.setScalar(s)
         const lift = i == 5 ? 0.35 + n * 0.17 : 1; for (const m of o.paints) { m.color.copy(m.userData.c).multiplyScalar(o.k); m.emissiveIntensity = m.userData.e * o.k * lift }
-        o.ember.visible = i < 5 && prog[i] == 3; o.ember.scale.y = 1 + 0.08 * sin(t * 3 + i)
+        o.ember.visible = i < 5 && prog[i] == 3; o.ember.scale.set(2.4, 2.4 * (1 + 0.08 * sin(t * 3 + i)), 2.4) // beaten: the place goes dark, and one big flame burns there
       }
       halo.material.opacity = 0.08 + n * 0.13; const p = places[sel]; light.position.x += (p.x - light.position.x) * e; light.position.y += (p.y + 1.9 + 0.15 * sin(t * 1.5) - light.position.y) * e; light.position.z += (p.z - light.position.z) * e
     },

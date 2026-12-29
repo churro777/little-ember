@@ -450,7 +450,7 @@ function actGear(dt) { // runs after actHero, so it can add to the knight's pose
   // amber sword: a warm ring rolls out
   ember.visible = hit && b.help == 'amber'; if (ember.visible) { ember.position.set(0, 0.5, -s.d); ember.scale.set(0.3 + ease(q) * 3.4, 0.3 + ease(q) * 3.4, 4); ember.material.opacity = 0.8 * sin(PI * q) }
   // frost shield: an ice bubble grows just before the attack lands
-  iced += (((b?.st == 'wind' && b.ice && b.t > WIND - 0.6) || demo(3) ? 1 : 0) - iced) * soft(7); ice.visible = iced > 0.02
+  iced += (((b?.st == 'wind' && b.ice && b.t > WIND - 0.4) || demo(3) ? 1 : 0) - iced) * soft(12); ice.visible = iced > 0.02
   ice.position.copy(r.position); ice.position.y += 0.8 * heroSize; ice.scale.setScalar(max(0.01, 1.3 * heroSize * iced)); ice.material.opacity = 0.32 * iced
   // star crown: stars drift down onto the boss with the big blast
   falls.forEach((o, i) => {

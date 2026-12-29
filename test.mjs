@@ -40,10 +40,10 @@ assert.equal(crowd([0, 0, 0, 0, 0])[1], 0); assert.equal(crowd([3, 3, 3, 3, 0])[
 for (let r = 0; r < 6; r++) { // every region's minions stay in range, and hardly ever repeat
   const all = Array.from({ length: 200 }, () => minion(r)); assert(all.every(m => m.kind >= 0 && m.kind < 12)); assert(new Set(all.map(m => [m.kind, m.eyes, m.hat, m.extra, m.color].join())).size > 100)
 }
-{ // baddies do land hits, only for show: the knight always has life left, and it comes back
+for (const [idle, share] of [[2, 1 / 2], [0, 1 / 5]]) { // baddies do land hits, far fewer on a knight who keeps tapping. There is always life left, and it comes back
   const g = newGame(); g.start(0, 2); g.s.i = g.s.enc.length - 1; g.s.d = g.s.enc.at(-1).d - 9
-  let hits = 0, low = 1, big = 0, winds = 0; for (let i = 0; i < 60 * 200; i++) { g.s.idle = 0; g.step(1 / 60); for (const e of g.ev.splice(0)) { hits += e.type == 'ouch'; big += !!e.big; winds += e.type == 'wind' } low = Math.min(low, g.s.life) }
-  assert(Math.abs(big / winds - 2 / 3) < 0.05, `${big} of ${winds} land`); assert(hits > 10); assert(low < 0.6 && low >= 0.1); g.s.idle = 99; for (let i = 0; i < 60 * 40; i++) { g.s.idle = 99; g.step(1 / 60) } assert.equal(g.s.life, 1)
+  let hits = 0, low = 1, big = 0, winds = 0; for (let i = 0; i < 60 * 400; i++) { g.s.idle = idle; g.step(1 / 60); for (const e of g.ev.splice(0)) { hits += e.type == 'ouch'; big += !!e.big; winds += e.type == 'wind' } low = Math.min(low, g.s.life) }
+  assert(Math.abs(big / winds - share) < 0.05, `${big} of ${winds} land`); assert(hits > 10); assert(low < 0.65 && low >= 0.1); g.s.idle = 99; for (let i = 0; i < 60 * 40; i++) { g.s.idle = 99; g.step(1 / 60) } assert.equal(g.s.life, 1)
 }
 { // a waiting knight is nipped by the whole gang in turn
   const g = newGame(); g.start(0, 0); const n = g.s.enc[0].n, who = []; assert(n > 1)
@@ -66,7 +66,7 @@ for (let r = 0; r < 6; r++) { // every region's minions stay in range, and hardl
   assert.deepEqual([0, 3, 7].map(armor => gang({ armor }).gold), [1, 2, 3]) // gloves
   assert.equal(gang({}).i, 1); assert.equal(gang({ gear: [0, 1, 0, 0, 0] }).i, 2) // moon horns bonk one more
   { const g = newGame({ gear: [0, 0, 1, 0, 0] }); g.start(0, 0); g.s.aids = 2; g.s.enc[1].type = 'foe'; g.s.enc[1].row = 2; until(g, () => g.s.mode == 'beat'); g.press(); assert.equal(g.s.beat.help, 'amber') }
-  const count = gear => { const g = boss({ gear }), n = { ouch: 0, bounce: 0 }; for (let i = 0; i < 60 * 60; i++) { g.s.idle = 0; g.step(1 / 60); for (const e of g.ev.splice(0)) if (e.type == 'bounce' || e.big) n[e.type]++ } return n }
+  const count = gear => { const g = boss({ gear }), n = { ouch: 0, bounce: 0 }; for (let i = 0; i < 60 * 60; i++) { g.s.idle = 2; g.step(1 / 60); for (const e of g.ev.splice(0)) if (e.type == 'bounce' || e.big) n[e.type]++ } return n }
   assert.equal(count([0, 0, 0, 0, 0]).bounce, 0); const n = count([0, 0, 0, 1, 0]); assert(n.bounce > 3 && n.ouch > 3) // frost shield stops some
   for (const [crown, need] of [[0, 4], [1, 3]]) { const g = boss({ gear: [0, 0, 0, 0, crown] }); g.s.charge = need - 1; assert(!g.full()); g.s.charge = need; g.press(); assert(g.s.beat.blast); assert.equal(g.s.hp, 7 - crown) } // star crown
 }
