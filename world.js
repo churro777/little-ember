@@ -4,7 +4,8 @@ import { mat, add, geos, glow, shared } from './models.js'
 const { sin, cos, abs, min, max, PI, hypot, random } = Math
 const rand = (a, b) => a + random() * (b - a), mix = (a, b, p) => a + (b - a) * p, pick = a => a[Math.floor(random() * a.length)]
 const smooth = (a, b, v) => { const p = max(0, min(1, (v - a) / (b - a))); return p * p * (3 - 2 * p) }
-const noise = (x, z) => 0.5 + 0.22 * sin(x * 0.11 + z * 0.05) + 0.16 * sin(z * 0.13 - x * 0.07 + 2) + 0.12 * sin(x * 0.27 + z * 0.21 + 4)
+let ox = 0, oz = 0 // where on the endless hills this level sits; new every time
+const noise = (x, z) => (x += ox, z += oz, 0.5 + 0.22 * sin(x * 0.11 + z * 0.05) + 0.16 * sin(z * 0.13 - x * 0.07 + 2) + 0.12 * sin(x * 0.27 + z * 0.21 + 4))
 
 const LAND = [ // ground, high ground, path, stone
   { a: '#7c8c4a', b: '#b39a4e', path: '#c2ad78', stone: '#a7a08c' },
@@ -18,6 +19,7 @@ const LEAF = [['#7f9a4a', '#a3a24a', '#c9a746'], ['#6f9fb0', '#8cb9c2', '#5a86a0
 const TUFT = [['#c9b25a', '#a8a850', '#dcc673'], ['#7fc9cc', '#5fa3b2', '#a8dcd6'], ['#c8803a', '#a85a30', '#d9a04c'], ['#ffffff', '#cfe3ee', '#b4d3e4'], ['#e9d9a0', '#d3c0e0', '#f5eccb'], ['#d8a648', '#8a72a8', '#b98d42']]
 
 export function buildLevel(region, enc) {
+  ox = random() * 400; oz = random() * 400
   const group = new T.Group(), own = [], pal = LAND[region], keep = o => (own.push(o), o)
   const arenas = enc.filter(e => e.type == 'mini' || e.type == 'boss'), gaps = enc.filter(e => e.type == 'gap').map(e => e.d), gates = enc.filter(e => e.type == 'door').map(e => e.d)
   const end = enc[enc.length - 1].d + 70

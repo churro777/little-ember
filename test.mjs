@@ -1,6 +1,6 @@
 // Plays the whole quest without a screen: node test.mjs
 import assert from 'node:assert'
-import { newGame, REGIONS } from './sim.js'
+import { newGame, wildBoss, REGIONS } from './sim.js'
 function play(every, quit) { // quit: reload from the save after every level
   let g = newGame(), next = 0, t = 0; const seen = new Set(), levels = []; let at = 0
   for (; t < 3 * 3600; t += 1 / 60) {
@@ -18,13 +18,14 @@ function play(every, quit) { // quit: reload from the save after every level
     if (g.s.mode == 'end') break
   }
   assert.equal(g.s.mode, 'end', `stuck, pressing every ${every}s, at ${JSON.stringify(g.s)}`)
-  assert.equal(seen.size, 11); assert.equal(levels.length, 16); assert.deepEqual(g.s.gear, [1, 1, 1, 1, 1])
+  for (const r of REGIONS) for (const b of [r.mini, r.boss]) assert(!b || seen.has(b.name)); assert(seen.size > 11); assert.equal(levels.length, 16); assert.deepEqual(g.s.gear, [1, 1, 1, 1, 1])
   console.log(`press every ${every}s`, quit ? '(quitting a lot)' : '', `whole quest ${(t / 60).toFixed(0)} min, levels ${(Math.min(...levels) / 60).toFixed(1)} to ${(Math.max(...levels) / 60).toFixed(1)} min`)
 }
 play(0.12); play(0.4); play(0.4, true); play(1); play(3.1); play(7)
 // Nobody pressing: nothing moves on by itself, and one press wakes it up again.
 const g = newGame(); g.start(0, 0); for (let i = 0; i < 60 * 300; i++) g.step(1 / 60)
 assert.equal(g.s.i, 0); assert.equal(g.s.beat.st, 'ready'); g.press(); g.step(1 / 60); assert.equal(g.s.beat.st, 'hit')
+const names = new Set(Array.from({ length: 300 }, () => { const w = wildBoss(); assert.notEqual(w.atk[0], w.atk[1]); return w.name })); assert(names.size > 60); console.log(names.size, 'different wild boss names in 300')
 // Broken saves must not break the game.
 assert.deepEqual(newGame({ prog: [9, 'x', null, -4] }).s.prog, [3, 0, 0, 0, 0])
 assert.equal(REGIONS.length, 6); console.log('ok')

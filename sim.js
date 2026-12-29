@@ -19,11 +19,31 @@ export const REGIONS = [
 export const LAST = 5
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] } return a }
 
+// ---------- made up fresh every time ----------
+const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)], chance = p => Math.random() < p
+const COLORS = [['MOSSY', '#6f9a55', '#cfd996'], ['RUSTY', '#b5623a', '#e8b98a'], ['FROSTY', '#8fc4e0', '#eef8ff'], ['GOLDEN', '#d9a840', '#fff0c0'], ['STORMY', '#5f6f96', '#c3cfe8'], ['BERRY', '#a8557f', '#f0c3d8'], ['SLEEPY', '#8b7bb8', '#ded5f2'], ['SANDY', '#c9ab74', '#f5e6c4'], ['MINTY', '#5fae98', '#d3f2e6']]
+const HATS = { crown: 'KING', horns: 'OGRE', shroom: 'TOADSTOOL', helmet: 'GUARD', leaves: 'GARDENER', spikes: 'GRUMP' }, BEASTS = ['BEAR', 'PONY', 'HOUND', 'BUNNY'], MOVES = ['slam', 'sweep', 'orb', 'charge']
+export function wildBoss() { // over ten thousand different ones
+  const [word, c, c2] = pick(COLORS), beast = chance(0.45), hat = pick(Object.keys(HATS)), wings = chance(0.35), animal = pick(BEASTS), atk = [pick(MOVES)]; atk.push(pick(MOVES.filter(m => m != atk[0])))
+  return { name: `${word} ${wings ? 'WINGED ' : ''}${beast ? animal : HATS[hat]}`, kind: 'wild', atk, hits: [6],
+    look: { beast, animal, hat, wings, c, c2, rock: chance(0.4), wide: 0.8 + Math.random() * 0.55, size: 0.95 + Math.random() * 0.4, spots: rnd(3) * 3, accent: pick(COLORS)[1] } }
+}
+const minion = () => ({ size: 0.7 + Math.random() * 0.65, hat: rnd(7), move: rnd(6), color: chance(0.45) ? pick(COLORS)[1] : null }) // null keeps the region's colour
+
 function encounters(r, l) {
-  const bunches = r == LAST ? ['3', 'gap', '3'] : l == 0 ? ['2', ...shuffle(['3', '3', '4', 'gap', 'gap', 'gap', 'chest', 'chest'])] : l == 1 ? ['3', ...shuffle(['gap', '3', 'chest'])] : ['2', ...shuffle(['gap', '4', 'chest'])]
-  const path = bunches.flatMap(b => +b ? Array(+b).fill('foe') : b).concat(r == LAST || l == 2 ? ['door', 'boss'] : l == 1 ? ['mini', 'camp'] : 'camp')
+  const bunch = () => String(1 + rnd(5)), extra = () => pick(['gap', 'chest', bunch()])
+  const bunches = r == LAST ? [bunch(), 'gap', bunch(), extra()]
+    : l == 0 ? [bunch(), ...shuffle(['3', bunch(), bunch(), 'gap', 'gap', 'chest', extra(), extra()])]
+    : [bunch(), ...shuffle(['gap', bunch(), 'chest', extra()])]
+  const path = bunches.flatMap(b => +b ? Array(+b).fill('foe') : b)
+  if (l == 0 && r != LAST) path.splice(path.length - rnd(3), 0, 'wild') // a surprise boss near the end
+  path.push(...(r == LAST || l == 2 ? ['door', 'boss'] : l == 1 ? ['mini', 'camp'] : ['camp']))
+  const big = t => t == 'mini' || t == 'wild'
   let d = 0
-  return path.map((type, i) => ({ type, d: d += type == 'boss' ? 30 : type == 'mini' || path[i - 1] == 'mini' ? 24 : type == 'foe' && path[i - 1] == 'foe' ? BUNCH : GAP, done: false }))
+  return path.map((type, i) => {
+    d += type == 'boss' ? 30 : big(type) || big(path[i - 1]) ? 24 : type == 'foe' && path[i - 1] == 'foe' ? 3.6 + Math.random() * 2.4 : GAP + Math.random() * 3
+    return { type: type == 'wild' ? 'mini' : type, d, done: false, wild: type == 'wild' ? wildBoss() : null, look: type == 'foe' ? minion() : null }
+  })
 }
 
 export function newGame(save = {}) {
@@ -32,7 +52,7 @@ export function newGame(save = {}) {
     prog: five(save.prog, 3), gear: five(save.gear, 1), sel0: 0 }
   const ev = [], emit = (type, data) => ev.push({ type, ...data })
   const go = m => { s.mode = m; s.t = 0 }
-  const foe = () => { const e = s.enc[s.i]; return e?.type == 'boss' ? REGIONS[s.region].boss : e?.type == 'mini' ? REGIONS[s.region].mini : null }
+  const foe = () => { const e = s.enc[s.i]; return e?.type == 'boss' ? REGIONS[s.region].boss : e?.type == 'mini' ? e.wild || REGIONS[s.region].mini : null }
   const embers = () => s.prog.filter(p => p == 3).length
   // Unfinished places are open; the golden tree opens once all five embers are found.
   const open = () => embers() == 5 ? [LAST] : [0, 1, 2, 3, 4].filter(r => s.prog[r] < 3)

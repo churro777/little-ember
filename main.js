@@ -55,8 +55,8 @@ function addFriend(kind, x, z, size = 0.55) { const f = creature(kind); f.root.s
 function loadLevel() {
   clear(); level = buildLevel(s.region, s.enc); scene.add(level.group)
   s.enc.forEach((e, i) => {
-    if (e.type == 'foe') { const f = puff(s.region); f.i = i; f.root.position.set(0, 0, -e.d); scene.add(f.root); foes.push(f) }
-    if (e.type == 'mini' || e.type == 'boss') { boss = creature(REGIONS[s.region][e.type].kind); boss.kind = REGIONS[s.region][e.type].kind; boss.d = e.d; boss.big = SIZE[boss.kind]; boss.root.position.set(0, 0, -e.d); if (boss.dark) { boss.dark[0].color.set('#4a4668'); boss.dark[1].color.set('#2f2c49') } boss.root.scale.setScalar(boss.big); scene.add(boss.root) }
+    if (e.type == 'foe') { const f = puff(s.region, e.look); f.i = i; f.look = e.look; f.root.position.set(0, 0, -e.d); scene.add(f.root); foes.push(f) }
+    if (e.type == 'mini' || e.type == 'boss') { const who = e.wild || REGIONS[s.region][e.type]; boss = creature(who.kind, who.look); boss.kind = who.kind; boss.d = e.d; boss.big = who.look?.size || SIZE[boss.kind]; boss.root.position.set(0, 0, -e.d); if (boss.dark) { boss.dark[0].color.set('#4a4668'); boss.dark[1].color.set('#2f2c49') } boss.root.scale.setScalar(boss.big); scene.add(boss.root) }
   })
   motes.material.color.set(MOTE[s.region]); sky.look(s.region, 0); sky.tree(game.embers() / 5, s.region == LAST)
   hero.gear(s.gear); hero.root.visible = true; bossScale = 1; snap()
@@ -137,26 +137,27 @@ function actHero(dt) {
   lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', walking ? sin(walked) * 0.5 : 0, dt)
   h.cape.rotation.x = 0.16 + (walking ? 0.28 : 0) + sin(clock * 2.2) * 0.07; h.ember.position.y = 1.55 + sin(clock * 1.7) * 0.12; h.ember.position.x = 0.65 + sin(clock * 0.9) * 0.08
 }
-// Minions spot the knight, come running in their region's own way, bump into them, and go flying when bonked.
+// Minions spot the knight, come running each in their own way, bump into them, and go flying when bonked.
 const bump = () => { const b = s.beat; return s.mode == 'beat' && b.st == 'ready' && s.enc[s.i].type == 'foe' && s.idle < 25 ? sin(PI * clamp((b.t % 2 - 0.7) / 0.5)) : 0 }
 function actMinion(f, dt) {
   const r = f.root, b = s.beat, mine = f.i == s.i && s.mode == 'beat', d = s.enc[f.i].d, t = clock + f.i * 0.7
   if (!f.fly && (f.i < s.i || (mine && b.st == 'hit' && b.t > 0.2))) { f.fly = 0.001; f.way = f.i % 2 ? 1 : -1; burst(r.position, 12, 2.4) }
   if (f.fly) { // wheee
     f.fly += dt; const q = f.fly / 0.9; r.visible = q < 1; if (!r.visible) return
-    r.position.x += f.way * 6 * dt; r.position.z -= 9 * dt; r.position.y = 0.3 + sin(PI * q) * 3; r.rotation.x -= 9 * dt; r.scale.setScalar(1 - ease((q - 0.7) / 0.3) * 0.99); return
+    r.position.x += f.way * 6 * dt; r.position.z -= 9 * dt; r.position.y = 0.3 + sin(PI * q) * 3; r.rotation.x -= 9 * dt; r.scale.setScalar(f.look.size * (1 - ease((q - 0.7) / 0.3) * 0.99)); return
   }
-  actCreature(f, dt, 1, null, 0)
+  if (!(r.visible = d - s.d < 38)) return // too far to matter: save the drawing time
+  actCreature(f, dt, f.look.size, null, 0)
   const near = d - s.d, seen = near < 14, run = ease((14 - near) / 9)
   f.saw = seen ? (f.saw || 0) + dt : 0
-  let x = 0, y = abs(sin(t * 2)) * 0.1, turn = 0
+  const move = f.look.move; let x = 0, y = abs(sin(t * 2)) * 0.1, turn = 0
   if (seen) {
     y = f.saw < 0.4 ? sin(PI * f.saw / 0.4) * 0.8 : abs(sin(t * 6)) * 0.35 // a surprised jump, then off they go
-    if (s.region == 1) turn = sin(t * 3) * 0.7                              // lake: waddle
-    if (s.region == 2) y *= 2.4                                             // woods: big bounces
-    if (s.region == 3) { x = sin(t * 2.2) * 1.1 * clamp(near / 6); y *= 0.2 } // snow: slide side to side
-    if (s.region == 4) y = 0.8 + sin(t * 3) * 0.35                          // sky: flutter
-    if (s.region == 5) { x = sin(t * 3) * 0.8 * clamp(near / 6); turn = sin(t * 3) * 0.5 } // shadow: sneaky zigzag
+    if (move == 1) turn = sin(t * 3) * 0.7                              // waddle
+    if (move == 2) y *= 2.4                                             // big bounces
+    if (move == 3) { x = sin(t * 2.2) * 1.1 * clamp(near / 6); y *= 0.2 } // slide side to side
+    if (move == 4) y = 0.8 + sin(t * 3) * 0.35                          // flutter
+    if (move == 5) { x = sin(t * 3) * 0.8 * clamp(near / 6); turn = sin(t * 3) * 0.5 } // sneaky zigzag
     f.legs.forEach((l, i) => { l.rotation.x = sin(t * 12 + i * PI) * 0.7 })
   }
   r.position.set(x, y, min(-d + run * 2.6, -s.d - 1.5 - (d - s.d > 3 ? 0.4 : 0)) + (mine ? bump() * 0.7 : 0)); r.rotation.y = turn
@@ -183,7 +184,7 @@ function actLevel(dt) {
     if (!won) boss.root.position.x = boss.x
     if (m == 'phase') { const kneel = sin(PI * clamp(s.t / 1.8)); boss.root.scale.y = size * (1 - kneel * 0.22); lean(boss.root, 'x', kneel * 0.2 - 0.1, dt) }
     if (won) { y = abs(sin(clock * 2.6)) * 0.3; if (e?.type != 'mini' || m == 'win') z = mix(-boss.d, -s.d - 2.2, m == 'win' ? ease((s.t - 1.2) / 1.5) : m == 'end' ? 1 : 0); boss.root.position.x = mix(0, m == 'end' ? 2.8 : 2.2, m == 'win' ? ease((s.t - 1.2) / 1.5) : 1) }
-    boss.root.position.y = y; if (!won || m == 'win' || m == 'end') boss.root.position.z = z
+    boss.root.visible = boss.d - s.d < 60; boss.root.position.y = y; if (!won || m == 'win' || m == 'end') boss.root.position.z = z
     boss.grow.forEach((set, i) => { const g = won ? 1 : s.phase > i + 1 ? 1 : s.phase == i + 1 ? (m == 'phase' ? ease((s.t - 1.8) / 2) : 1) : 0; for (const o of set) o.scale.copy(o.userData.full).multiplyScalar(max(0.001, g)) })
     if (b?.st == 'hit' && foe && b.t > b.dur * 0.45 && !b.pop) { b.pop = 1; burst(v3.set(boss.x, 2.6, -boss.d + 2), b.blast ? 50 : 14, b.blast ? 5 : 3, b.blast ? 2 : 1.3) }
     // what the baddie sends over
