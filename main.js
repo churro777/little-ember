@@ -135,7 +135,7 @@ function on(e) {
   else if (e.type == 'hop') { hop = 0.45; sfx.hop() }
   else if (e.type == 'ouch') { sfx.ouch(e.big); if (e.big) hurt = 0.7; burst(v3.copy(hero.root.position).setY(1.2), e.big ? 18 : 6, e.big ? 3 : 2) }
   else if (e.type == 'wind') sfx.wind()
-  else if (e.type == 'hit') sfx.hit(e.n, e.foe, e.blast)
+  else if (e.type == 'hit') sfx.hit(e.n, e.foe, e.blast, s.weapon?.type)
   else if (e.type == 'open') sfx.open()
   else if (e.type == 'gold') { if (e.from == 'chest') spill(v3.set(0, 0.8, -s.enc[s.i].d), e.n, 0.35); else if (e.from == 'boss') spill(v3.copy(boss.root.position).setY(3), e.n, 0.3); else spill(v3.copy(hero.root.position).setY(0.8), e.n) }
   else if (e.type == 'prize') { if (e.prize == 'armor') { const k = (s.armor - 1) % 4, shiny = s.armor > 4; prizes['armor' + k].shiny(shiny); banner((shiny ? 'GOLDEN ' : '') + ARMOR[k], 2.2) } else if (e.prize == 'weapon') { const p = prizes.weapon; if (p.children[1]) p.remove(p.children[1]); const w = weapon(s.weapon); w.rotation.x = -PI / 2; w.position.y = -0.6; p.add(w); banner(s.weapon.name + ' ' + s.weapon.type, 2.2) } else banner(PRIZE[e.prize], 2); if (e.prize == 'buddy' && buds.length < 3) { const f = puff(s.region, { ...minion(s.region), color: ['#ffd166', '#ff9ec4', '#8fe0ff'][buds.length] }); f.root.position.set(0, 0.6, -s.enc[s.i].d); f.hop = 1; scene.add(f.root); buds.push(f) } }
@@ -171,20 +171,54 @@ function actCreature(p, dt, size, beat, dist) { // beat: null while just standin
   p.root.scale.setScalar(size); return fwd
 }
 let hurt = 0 // seconds left of being knocked back
+// What weapons leave in the air: a glowing arc behind the blade, a ripple where the hammer lands, star bolts, candy sparkles.
+const arcGeo = new T.RingGeometry(1.3, 2.3, 24, 1, PI / 2, 2.2).rotateX(PI / 2), arcFx = new T.Mesh(arcGeo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false }))
+arcGeo.setAttribute('color', new T.Float32BufferAttribute(Array.from({ length: 50 }, (_, i) => [1, 1, 1, (1 - i % 25 / 24) ** 1.5 * (i < 25 ? 0.15 : 1)]).flat(), 4)); arcFx.position.y = 0.8; hero.body.add(arcFx)
+const ripple = new T.Mesh(wave.geometry, fxMat('#ffd58a')); ripple.rotation.x = PI / 2; scene.add(ripple); let rippled = 9 // seconds since the last slam
+const stars = [0, 1, 2].map(() => { const p = prizes.zoom.clone(); scene.add(p); return p })
+const CANDY = ['#ff8fc0', '#8fe3ff', '#fff3a0', '#b7f0a0'].map(c => new T.Color(c)), candy = (p, n) => { burst(p, n, 3, 1.5); for (let i = 1; i <= n; i++) leafMesh.setColorAt((nextLeaf - i) % LEAVES, CANDY[i % 4]) }
+const windup = q => q < 0.2 ? -ease(q / 0.2) : q < 0.5 ? mix(-1, 1, ease((q - 0.2) / 0.3)) : 1 - ease((q - 0.5) / 0.5) // back, swing across, rest
+function castStars(b, q, n) { // from the tip of the wand, over in an arc, to whoever is next
+  const p = clamp((q - 0.04) / 0.4); if (!p || p == 1) return
+  b.tip ??= hero.held.localToWorld(new T.Vector3(0, 0, 1))
+  for (let i = 0; i < n; i++) {
+    const o = stars[i], big = !b.pal || boss.pals[0].wild, f = !boss || !game.foe() ? foes.find(f => f.i == s.i) : b.pal ? boss.pals[max(0, b.pal - 1 - (big ? 0 : i))] : boss, to = f.root.position
+    v3.set(to.x, to.y + (f == boss ? boss.big * 1.5 : 0.6), to.z + (f == boss ? 1.5 : 0)); o.position.lerpVectors(b.tip, v3, p)
+    o.position.x += sin(PI * p) * (i - (n - 1) / 2) * 1.6; o.position.y += sin(PI * p) * 1.5; o.rotation.z = clock * 6; o.scale.setScalar((0.5 + 0.3 * sin(PI * p)) * heroSize); o.visible = true
+  }
+}
 function actHero(dt) {
   const h = hero, r = h.root, b = s.beat, m = s.mode, e = s.enc[s.i], foe = game.foe()
   const walking = (m == 'walk' && !loading) || (e?.type == 'gap' && b?.st == 'hit'), sitting = m == 'camp' || m == 'go'
-  hop = max(0, hop - dt); let y = hop ? sin(PI * hop / 0.45) * 0.55 : 0, fwd = 0, side = 0, spin = 0, twist = 0, armR = 0.1, turn = PI
+  hop = max(0, hop - dt); let y = hop ? sin(PI * hop / 0.45) * 0.55 : 0, fwd = 0, side = 0, spin = 0, twist = 0, armR = 0.1, turn = PI, wrist = 0, squash = 1
+  arcFx.visible = false; for (const o of stars) o.visible = false
   if (walking) walked += dt * 11
   h.legs.forEach((l, i) => { l.rotation.x = sitting ? -1.35 : walking ? sin(walked + i * PI) * 0.6 : l.rotation.x * 0.85 })
   h.body.position.y = sitting ? -0.24 : walking ? abs(sin(walked)) * 0.05 : sin(clock * 2) * 0.012
   if (b?.st == 'hit') {
-    const q = clamp(b.t / b.dur), arc = sin(PI * q), lunge = (a, R) => { side = arc * sin(a) * R; fwd = arc * cos(a) * R; turn = PI - a }
+    const q = clamp(b.t / b.dur), arc = sin(PI * q), lunge = (a, R) => { side = go * sin(a) * R; fwd = go * cos(a) * R; turn = PI - a }; let go = arc // go: how far along the way to the target
     if (e.type == 'gap') { y = arc * 2; armR = -2.5 * arc }
     else if (b.blast) { armR = -2.9 * (1 - ease((q - 0.25) / 0.2)) - 0.4; y = arc * 0.5; twist = ease(q / 0.5) * 2 * PI }
     else {
-      if (b.pal && !boss.pals[0].wild) lunge(around(max(0, b.pal - 2), boss.pals.length), ring(boss.pals.length) - 0.4); else if (foe && boss) { b.aim ??= b.pal ? boss.pals[max(0, b.pal - (boss.pals[0].wild ? 1 : 2))].root.position.x : boss.x || 0; side = arc * (b.pal ? 1 : 0.8) * b.aim } else if (e.type == 'foe') lunge(around(e.row - 1, e.n), ring(e.n) - 1); if (foe && !(b.pal && !boss.pals[0].wild)) fwd = arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2)); armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
-      if (b.move == 'leap') y = arc * (foe ? 2 : 1); else if (b.move == 'spin') { y = arc * 0.7; twist = ease(q / 0.7) * 2 * PI; armR = -1.5 } else { spin = -ease(q / 0.6) * 2 * PI; y = arc * 0.4 }
+      const w = s.weapon?.type, mv = b.move, one = ease(q / 0.75) * 2 * PI, late = mv == 'jabs' ? 0.72 : 0.55
+      if (w == 'HAMMER') go = ease(q / 0.42) * (1 - ease((q - 0.6) / 0.4))
+      if (w == 'SPEAR') go = 0.85 * (1.12 * ease((q - 0.2) / 0.22) - 0.12 * ease(q / 0.2) - ease((q - late) / (1 - late)) - (mv == 'jabs' ? 0.4 * sin(PI * clamp((q - 0.42) / 0.28)) : 0))
+      if (w == 'WAND') go = -0.12 * arc // stays back
+      if (b.pal && !boss.pals[0].wild) lunge(around(max(0, b.pal - 2), boss.pals.length), ring(boss.pals.length) - 0.4); else if (foe && boss) { b.aim ??= b.pal ? boss.pals[max(0, b.pal - (boss.pals[0].wild ? 1 : 2))].root.position.x : boss.x || 0; side = go * (b.pal ? 1 : 0.8) * b.aim } else if (e.type == 'foe') lunge(around(e.row - 1, e.n), ring(e.n) - 1); if (foe && !(b.pal && !boss.pals[0].wild)) fwd = go * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2)); armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
+      if (w == 'SWORD' || w == 'AXE') { // blade held out flat, sweeping around
+        const back = mv.startsWith('back') ? -1 : 1, slash = mv.endsWith('slash'), wide = w == 'AXE' ? 1.25 : 1; armR = -1.5; wrist = 2.25
+        twist = back * (slash ? windup(q) * 1.3 : one); y = arc * (mv == 'cyclone' ? 1.6 : mv == 'whirl' ? 0.8 : 0.25)
+        arcFx.visible = true; arcFx.scale.set(back * wide, 1, wide); arcFx.material.color.set(s.weapon.color); arcFx.material.opacity = 0.85 * sin(PI * clamp(slash ? (q - 0.2) / 0.45 : q / 0.8))
+      } else if (w == 'HAMMER') { // up high, then down on the ground
+        const down = ease((q - 0.18) / 0.2); y = sin(PI * clamp(q / 0.42)) * (foe ? 2.4 : 1.7) + sin(PI * clamp((q - 0.6) / 0.4)) * 0.4; armR = mix(-2.7, 0.4, down); wrist = down * 0.7
+        if (mv == 'spinslam') twist = ease(q / 0.4) * 2 * PI; if (mv == 'flipslam') spin = -ease(q / 0.4) * 2 * PI
+      } else if (w == 'SPEAR') { armR = -1.5; wrist = mv == 'vault' ? 2.5 : 2.25; spin = -0.25 * max(0, go); y = arc * (mv == 'vault' ? 1.5 : 0.1) }
+      else if (w == 'WAND') { armR = mix(-2.6, -1.2, ease((q - 0.05) / 0.2)); wrist = 1.4; y = arc * 0.35; if (mv == 'starspin') twist = one; castStars(b, q, b.pal && !boss.pals[0].wild ? 3 : 1 + (s.hits - 1) % 3) }
+      else if (w == 'LOLLIPOP') { // boing, boing
+        const up = sin(PI * (q < 0.42 ? q / 0.42 : (q - 0.42) / 0.58)); y = up * (q < 0.42 ? 1.6 : 0.9); armR = 0.4 - 3 * up; squash = 0.85 + 0.25 * up; squash = mix(1, squash, ease(q / 0.15) * (1 - ease((q - 0.85) / 0.15)))
+        if (mv == 'boingspin') twist = one; if (mv == 'boingflip') spin = -one
+      } else y = arc * (mv == 'leap' ? 1 : 0.5) * (foe ? 2 : 1)
+      if (q > 0.42 && !b.landed) { b.landed = 1; if (w == 'HAMMER') { rippled = 0; ripple.material.color.set(s.weapon.color); ripple.position.set(side, 0.2, -s.d - fwd) } if (w == 'LOLLIPOP') candy(v3.set(side, 1.2, -s.d - fwd - 0.6), 16) }
     }
   } else if (b?.st == 'wind' && !b.lands) { // rolls clear all by itself
     const q = clamp((b.t - WIND + 0.4) / 0.75); if (b.atk == 'slam') y = sin(PI * q) * 1.6; else { side = sin(PI * q) * -2; spin = -ease(q) * 2 * PI }
@@ -196,7 +230,8 @@ function actHero(dt) {
   hurt = max(0, hurt - dt); const thrown = sin(PI * (1 - hurt / 0.7)); if (hurt) { fwd -= thrown * 1.8; y += thrown * 0.7 }
   r.position.set(side, y, -s.d - fwd); r.rotation.x = hurt ? thrown * 0.7 : 0; r.rotation.y += (turn - r.rotation.y) * min(1, dt * (b?.st == 'hit' ? 16 : 6))
   h.body.rotation.y = twist; h.body.rotation.x = spin * -1; if (spin) { h.body.position.z = 0; const c = 0.75; h.body.position.y = c - c * cos(spin); h.body.position.z = c * sin(spin) } else h.body.position.z = 0
-  lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', walking ? sin(walked) * 0.5 : 0, dt)
+  rippled += dt; ripple.visible = rippled < 0.7; if (ripple.visible) { const k = rippled / 0.7, z = (0.6 + ease(k) * 3) * heroSize; ripple.scale.set(z, z, 3); ripple.material.opacity = 0.8 * (1 - k) }
+  h.body.scale.y = squash; lean(h.sword, 'x', wrist, dt, 16); lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', walking ? sin(walked) * 0.5 : 0, dt)
   h.cape.rotation.x = 0.16 + (walking ? 0.28 : 0) + sin(clock * 2.2) * 0.07; h.ember.position.y = 1.55 + sin(clock * 1.7) * 0.12; h.ember.position.x = 0.65 + sin(clock * 0.9) * 0.08
 }
 // Minions spot the knight, come running each in their own way, bump into them, and go flying when bonked.
