@@ -7,7 +7,7 @@ export function mat(c, glow = 0, metal = 0) {
   if (!mats.has(k)) { const m = new T.MeshStandardMaterial({ color: c, flatShading: true, roughness: metal ? 0.38 : 0.85, metalness: metal, side: T.DoubleSide }); if (glow) { m.emissive.set(c); m.emissiveIntensity = glow } mats.set(k, m) }
   return mats.get(k)
 }
-export const shared = new Set([...Object.values(geos)])
+export const shared = { has: g => Object.values(geos).includes(g) }
 export { geos }
 // add a shape: where [x,y,z], size [x,y,z] or one number, turn [x,y,z]
 export function add(to, geo, m, pos, size, turn) {
@@ -27,6 +27,14 @@ function wing(to, side, c, c2, s = 1) {
   const w = group(to); w.userData.side = side
   for (let i = 0; i < 5; i++) add(w, 'cone', i % 2 ? c2 : c, [side * (0.8 + i * 0.42) * s, (1 - i * 0.28) * s, 0], [0.28 * s, (2.5 - i * 0.22) * s, 0.09 * s], [0, 0, -side * (0.5 + i * 0.27)])
   return w
+}
+// a leathery wing: a bony arm with skin stretched between three long fingers
+const TIPS = [[0, 0], [1.1, 1.25], [2.9, 1.1], [2.35, 0.35], [2.5, -0.35], [1.6, -0.15], [1.35, -0.85], [0.7, -0.35], [0, -0.7]]
+{ const v = []; for (let i = 1; i < TIPS.length - 1; i++) for (const [x, y] of [TIPS[0], TIPS[i], TIPS[i + 1]]) v.push(x, y, 0); geos.skin = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(v, 3)); geos.skin.computeVertexNormals() }
+function batWing(to, side, bone, skin, s) {
+  const w = group(to); w.userData.side = side; w.userData.flap = 1; add(w, 'skin', skin, [0, 0, 0], [side * s, s, s])
+  const stick = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); add(w, 'tube', bone, [side * s * (a[0] + dx / 2), s * (a[1] + dy / 2), 0], [0.075 * s, l * s, 0.075 * s], [0, 0, -side * Math.atan2(dx, dy)]) }
+  stick(TIPS[0], TIPS[1]); for (const k of [2, 4, 6]) stick(TIPS[1], TIPS[k]); add(w, 'cone', '#ffffff', [side * s * 1.1, s * 1.42, 0], [0.07, 0.35, 0.07]); return w
 }
 const crown = (to, y, r, n = 7, m = gold(), h = 0.5) => { const g = group(to, 0, y, 0); add(g, 'hoop', m, [0, 0, 0], [r, r, r * 1.6], [Math.PI / 2, 0, 0]); for (let i = 0; i < n; i++) { const a = i / n * 6.283; add(g, 'cone', m, [Math.sin(a) * r, h / 2, Math.cos(a) * r], [r * 0.2, h, r * 0.2]) } return g }
 const base = () => { const root = new T.Group(), body = group(root); return { root, body, legs: [], wings: [], grow: [[], []] } }
@@ -125,8 +133,22 @@ const MAKE = {
   stag() { const m = mat('#a8643a'), m2 = mat('#ecd3a8'), p = quad({ m, m2, ears: 0, paw: mat('#4a3322') }), horn = gold(); add(p.tail, 'ball', m2, [0, 0, -0.1], 0.28)
     const antler = (to, k, s, hm) => { const a = group(to, k * 0.3, 0.45); for (const [x, y, r, l] of [[0.3, 0.45, 0.6, 1.1], [0.8, 1.05, 0.9, 0.9], [0.55, 1.35, 0.1, 0.9], [1.15, 1.55, 0.3, 0.8], [0.25, 0.95, -0.2, 0.6]]) add(a, 'pole', hm, [k * x * s, y * s, 0], [0.09 * s, l * s, 0.09 * s], [0, 0, -k * r]); return a }
     for (const k of [-1, 1]) { antler(p.head, k, 1, horn); const big = later(p, 0, antler(p.head, k, 1.7, shine('#ffcf70', 0.9))); big.position.z = -0.25 } const lv = later(p, 1, group(p.body, 0, 2.7, -0.3)); for (let i = 0; i < 16; i++) add(lv, 'ball', shine(i % 3 ? '#f08a3c' : '#ffd166', 0.6), [Math.sin(i * 2.4) * 0.8, Math.cos(i * 1.7) * 0.25, (i / 8 - 1) * 1.3], [0.34, 0.24, 0.34]); return p },
-  dragon() { const m = mat('#86b9dc'), m2 = mat('#e4f4fb'), ice = shine('#b8efff', 0.7), p = quad({ m, m2, ears: 0, eye: '#fff0b8' }); for (const k of [-1, 1]) add(p.head, 'cone', m2, [k * 0.32, 0.65, -0.3], [0.13, 0.9, 0.13], [-0.7, 0, -k * 0.2]); for (let i = 0; i < 6; i++) { add(p.tail, 'ball', m, [0, -i * 0.13, -i * 0.5 - 0.2], 0.48 - i * 0.065); add(p.body, 'cone', ice, [0, 2.65 - Math.abs(i - 2.5) * 0.05, 0.6 - i * 0.4], [0.14, 0.6, 0.18]) }
-    for (const k of [-1, 1]) { const w = wing(p.body, k, m, m2, 1.05); w.position.set(k * 0.5, 2.3, -0.2); p.wings.push(w); const w2 = later(p, 0, wing(p.body, k, ice, '#ffffff', 1.7)); w2.position.set(k * 0.5, 2.4, -0.5); p.wings.push(w2) } later(p, 1, crown(p.head, 0.55, 0.62, 9, ice, 1.1)); return p },
+  dragon() {
+    const m = mat('#5f9fd0'), dk = mat('#3f78ab'), belly = mat('#e4f4fb'), ice = shine('#b8efff', 0.7), p = base(), b = p.body; p.quad = true
+    add(b, 'ball', m, [0, 1.8, -0.2], [0.95, 0.95, 1.5]); for (let i = 0; i < 5; i++) add(b, 'ball', belly, [0, 1.25 + i * 0.32, 0.72 + Math.sin(i * 0.7) * 0.32], [0.62 - i * 0.05, 0.24, 0.42])
+    for (const z of [0.75, -1]) for (const k of [-1, 1]) { const l = group(b, k * 0.72, 1.55, z); add(l, 'ball', m, [0, -0.1, 0], [0.38, 0.6, 0.48]); add(l, 'pole', dk, [0, -0.85, 0.05], [0.22, 0.95, 0.24]); add(l, 'ball', m, [0, -1.4, 0.15], [0.3, 0.17, 0.42]); for (const c of [-1, 0, 1]) add(l, 'cone', belly, [c * 0.15, -1.44, 0.58], [0.06, 0.22, 0.06], [Math.PI / 2, 0, 0]); p.legs.push(l) }
+    const neck = [[2.2, 1, 0.56], [2.5, 1.32, 0.5], [2.8, 1.54, 0.45], [3.05, 1.66, 0.42]]; neck.forEach(([y, z, r], i) => { add(b, 'ball', m, [0, y, z], [r, 0.42, r]); add(b, 'ball', belly, [0, y - 0.05, z + r * 0.45], [r * 0.65, 0.26, r * 0.7]); add(b, 'cone', ice, [0, y + 0.2, z - r * 1.05], [0.1, 0.45, 0.17], [-0.9, 0, 0]) })
+    p.head = group(b, 0, 3.4, 1.78); p.head.rotation.x = 0.32; p.head.scale.setScalar(1.18); const h = p.head
+    add(h, 'ball', m, [0, 0.05, 0], [0.5, 0.42, 0.52]); add(h, 'box', m, [0, -0.02, 0.62], [0.52, 0.27, 0.8], [0.12, 0, 0]); add(h, 'ball', dk, [0, 0.02, 1], [0.3, 0.19, 0.2]); p.jaw = group(h, 0, -0.18, 0.15); add(p.jaw, 'box', belly, [0, -0.05, 0.42], [0.42, 0.13, 0.75])
+    for (const k of [-1, 1]) {
+      add(h, 'ball', shine('#cfeeff', 1), [k * 0.13, 0.12, 1.13], 0.05); add(h, 'cone', ice, [k * 0.3, 0.5, -0.4], [0.12, 0.95, 0.12], [-0.9, 0, -k * 0.25]); add(h, 'cone', dk, [k * 0.55, 0.05, -0.25], [0.12, 0.5, 0.06], [-0.5, 0, -k * 1.2]); add(h, 'ball', dk, [k * 0.27, 0.36, 0.25], [0.2, 0.08, 0.22], [0, 0, -k * 0.35]); add(h, 'cone', '#ffffff', [k * 0.2, -0.2, 0.92], [0.045, 0.16, 0.045], [Math.PI, 0, 0])
+    }
+    eyes(h, 0.3, 0.2, 0.34, 0.16, '#fff0b8')
+    p.tail = group(b, 0, 1.75, -1.4); for (let i = 0; i < 8; i++) { const r = 0.55 - i * 0.055, y = -Math.sin(i * 0.4) * 0.6; add(p.tail, 'ball', m, [Math.sin(i * 0.5) * 0.3, y, -i * 0.44], [r, r, 0.42]); add(p.tail, 'cone', ice, [Math.sin(i * 0.5) * 0.3, y + r, -i * 0.44], [0.08, 0.36, 0.14], [-0.4, 0, 0]) } for (const k of [-1, 1]) add(p.tail, 'cone', ice, [-0.1 + k * 0.2, -0.2, -3.6], [0.2, 0.75, 0.08], [-1.57, 0, k * 0.5])
+    for (let i = 0; i < 5; i++) add(b, 'cone', ice, [0, 2.8 - Math.abs(i - 1.5) * 0.06, 0.45 - i * 0.4], [0.12, 0.6, 0.22], [-0.3, 0, 0])
+    for (const k of [-1, 1]) { const w = batWing(b, k, dk, mat('#a9dcf5', 0.15), 1.25); w.position.set(k * 0.6, 2.5, 0); p.wings.push(w); const w2 = later(p, 0, batWing(b, k, ice, shine('#d8f6ff', 0.35), 0.85)); w2.position.set(k * 0.55, 2.2, -0.9); p.wings.push(w2) }
+    later(p, 1, crown(h, 0.42, 0.5, 9, ice, 0.9)); p.flies = 1; return p
+  },
   lion() { const m = mat('#e3b965'), m2 = mat('#fff0c9'), p = quad({ m, m2, ears: 0, eye: '#fffbe0' }), mane = (n, r, l, mm) => { const g = group(p.head, 0, 0, -0.18); for (let i = 0; i < n; i++) { const a = i / n * 6.283; add(g, 'cone', mm, [Math.sin(a) * r, Math.cos(a) * r, 0], [0.24, l, 0.2], [0, 0, -a]) } return g }; mane(12, 0.72, 0.7, mat('#c8803a')); later(p, 0, mane(16, 1.05, 1.1, shine('#ffd980', 0.8))); for (let i = 0; i < 4; i++) add(p.tail, 'ball', i == 3 ? shine('#ffd980', 1) : m, [0, i * 0.3, -i * 0.3 - 0.1], i == 3 ? 0.32 : 0.15)
     for (const k of [-1, 1]) { const w = later(p, 1, wing(p.body, k, shine('#fff0bf', 0.5), '#ffffff', 1.6)); w.position.set(k * 0.5, 2.4, -0.3); p.wings.push(w) } return p },
   king() { const m = mat('#4a4668', 0, 0.35), m2 = mat('#2f2c49'), p = biped({ m, m2, shape: 'ball', eye: '#cdb8ff' }); add(p.body, 'pole', '#383358', [0, 1.5, -0.65], [1.3, 2.7, 0.2]); crown(p.head, 0.72, 0.5, 7, gold(), 0.7); const sw = group(p.armR, 0, -1.35, 0.1); add(sw, 'box', shine('#a995ff', 0.6), [0, 0, 1.7], [0.3, 0.1, 2.9]); add(sw, 'box', gold(), [0, 0, 0.25], [0.95, 0.18, 0.18]); p.dark = [m, m2]
@@ -139,7 +161,10 @@ MAKE.wild = o => { // put together from the parts the rules picked
     if (o.animal == 'BEAR') for (const k of [-1, 1]) add(h, 'ball', m, [k * 0.42, 0.45, 0], 0.22)
     if (o.animal == 'HOUND') for (const k of [-1, 1]) add(h, 'ball', m2, [k * 0.58, 0, 0], [0.13, 0.42, 0.24])
     if (o.animal == 'PONY') for (let i = 0; i < 6; i++) add(p.body, 'ball', ac, [0, 3.45 - i * 0.24, 1.25 - i * 0.2], [0.16, 0.3, 0.3])
-    for (let i = 0; i < 3; i++) add(p.tail, 'ball', o.animal == 'PONY' ? ac : m, [0, 0, -i * 0.3], o.animal == 'BUNNY' ? 0.3 : 0.25)
+    if (o.animal == 'DRAGON') { // a chubby baby one
+      p.flies = 0.6; add(h, 'ball', m, [0, -0.1, 0.75], [0.36, 0.26, 0.45]); for (const k of [-1, 1]) { add(h, 'cone', m2, [k * 0.3, 0.6, -0.2], [0.12, 0.7, 0.12], [-0.5, 0, -k * 0.25]); const w = batWing(p.body, k, m, ac, 0.95); w.position.set(k * 0.5, 2.3, -0.2); p.wings.push(w) }
+      for (let i = 0; i < 4; i++) add(p.body, 'cone', ac, [0, 2.65, 0.5 - i * 0.4], [0.1, 0.45, 0.17], [-0.3, 0, 0]); for (let i = 0; i < 5; i++) add(p.tail, 'ball', m, [0, -i * 0.12, -i * 0.4], 0.38 - i * 0.055)
+    } else for (let i = 0; i < 3; i++) add(p.tail, 'ball', o.animal == 'PONY' ? ac : m, [0, 0, -i * 0.3], o.animal == 'BUNNY' ? 0.3 : 0.25)
   }
   if (o.hat == 'crown') crown(h, top, 0.42)
   if (o.hat == 'horns') for (const k of [-1, 1]) add(h, 'cone', '#f3e6c8', [k * 0.55, top, 0], [0.16, 0.85, 0.16], [0, 0, -k * 0.6])
@@ -147,7 +172,7 @@ MAKE.wild = o => { // put together from the parts the rules picked
   if (o.hat == 'helmet') { add(h, 'dome', mat('#9aa7ae', 0, 0.45), [0, top - 0.4, 0], [0.74, 0.6, 0.7]); add(h, 'cone', ac, [0, top + 0.5, 0], [0.18, 0.75, 0.18]) }
   if (o.hat == 'leaves') for (let i = 0; i < 6; i++) add(h, 'cone', i % 2 ? '#8fb04e' : '#c7d36a', [Math.sin(i) * 0.25, top + 0.25, Math.cos(i) * 0.25], [0.14, 0.8, 0.07], [Math.cos(i) * 0.5, 0, -Math.sin(i) * 0.5])
   if (o.hat == 'spikes') for (let i = 0; i < 5; i++) add(p.body, 'cone', ac, [0, o.beast ? 2.7 : 3 - i * 0.35, o.beast ? 0.5 - i * 0.4 : -0.75], [0.2, 0.75, 0.2], [o.beast ? -0.2 : -1.2, 0, 0])
-  if (o.wings) for (const k of [-1, 1]) { const w = wing(p.body, k, ac, m2, 1.1); w.position.set(k * 0.5, 2.3, -0.5); p.wings.push(w) }
+  if (o.wings && o.animal != 'DRAGON') for (const k of [-1, 1]) { const w = wing(p.body, k, ac, m2, 1.1); w.position.set(k * 0.5, 2.3, -0.5); p.wings.push(w) }
   for (let i = 0; i < o.spots; i++) add(p.body, 'ball', ac, o.beast ? [(i % 2 ? 1 : -1) * 0.66, 1.75 + (i % 3) * 0.25, 0.1 - i * 0.2] : [(i % 3 - 1) * 0.42, 1.35 + (i / 3 | 0) * 0.45, 0.93], [0.15, 0.15, 0.12])
   return p
 }

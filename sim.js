@@ -28,9 +28,9 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.f
 // ---------- made up fresh every time ----------
 const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)], chance = p => Math.random() < p
 const COLORS = [['MOSSY', '#6f9a55', '#cfd996'], ['RUSTY', '#b5623a', '#e8b98a'], ['FROSTY', '#8fc4e0', '#eef8ff'], ['GOLDEN', '#d9a840', '#fff0c0'], ['STORMY', '#5f6f96', '#c3cfe8'], ['BERRY', '#a8557f', '#f0c3d8'], ['SLEEPY', '#8b7bb8', '#ded5f2'], ['SANDY', '#c9ab74', '#f5e6c4'], ['MINTY', '#5fae98', '#d3f2e6']]
-const HATS = { crown: 'KING', horns: 'OGRE', shroom: 'TOADSTOOL', helmet: 'GUARD', leaves: 'GARDENER', spikes: 'GRUMP' }, BEASTS = ['BEAR', 'PONY', 'HOUND', 'BUNNY'], MOVES = ['slam', 'sweep', 'orb', 'charge']
+const HATS = { crown: 'KING', horns: 'OGRE', shroom: 'TOADSTOOL', helmet: 'GUARD', leaves: 'GARDENER', spikes: 'GRUMP' }, BEASTS = ['DRAGON', 'DRAGON', 'BEAR', 'PONY', 'HOUND', 'BUNNY'], MOVES = ['slam', 'sweep', 'orb', 'charge']
 export function wildBoss() { // over ten thousand different ones
-  const [word, c, c2] = pick(COLORS), beast = chance(0.45), hat = pick(Object.keys(HATS)), wings = chance(0.35), animal = pick(BEASTS), atk = [pick(MOVES)]; atk.push(pick(MOVES.filter(m => m != atk[0])))
+  const [word, c, c2] = pick(COLORS), beast = chance(0.45), hat = pick(Object.keys(HATS)), animal = pick(BEASTS), wings = chance(0.35) && !(beast && animal == 'DRAGON'), atk = [pick(MOVES)]; atk.push(pick(MOVES.filter(m => m != atk[0])))
   return { name: `${word} ${wings ? 'WINGED ' : ''}${beast ? animal : HATS[hat]}`, kind: 'wild', atk, hits: [6],
     look: { beast, animal, hat, wings, c, c2, rock: chance(0.4), wide: 0.8 + Math.random() * 0.55, size: 0.95 + Math.random() * 0.4, spots: rnd(3) * 3, accent: pick(COLORS)[1] } }
 }
@@ -54,7 +54,7 @@ function encounters(r, l, won) {
     if (type == 'foe' && path[i - 1] == 'foe' && row < 2 + won) row++; else row = 1
     d += type == 'foe' && row > 1 ? 0.05 : type == 'boss' ? 30 : big(type) || big(path[i - 1]) ? 24 : type == 'foe' && path[i - 1] == 'foe' ? 3.6 + Math.random() * 2.4 : GAP + Math.random() * 3
     const e = { type: type == 'wild' ? 'mini' : type, d, done: false, wild: type == 'wild' ? wildBoss() : null, pals: helpers(type), row, look: type == 'foe' ? minion() : null }
-    if (e.wild && e.pals.length) { e.wild.hits = [6 + 3 * e.pals.length]; e.wild.name += e.pals.length > 1 ? ' AND PALS' : ' AND PAL' }
+    if (e.wild && e.pals.length) { e.wild.name += e.pals.length > 1 ? ' AND PALS' : ' AND PAL' }
     return e
   }).map((e, i, all) => { // where in its row each minion stands
     let n = e.row; while (all[i + n - e.row + 1]?.type == 'foe' && all[i + n - e.row + 1].row > n) n++
@@ -64,7 +64,7 @@ function encounters(r, l, won) {
 
 export function newGame(save = {}) {
   const five = (a, top) => Array.from({ length: 5 }, (_, i) => Math.max(0, Math.min(top, Number(a?.[i]) || 0)))
-  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, hits: 0, turns: 0, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, idle: 0, cd: 0, sel: 0,
+  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, pals: 0, hits: 0, turns: 0, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, idle: 0, cd: 0, sel: 0,
     prog: five(save.prog, 3), gear: five(save.gear, 1), gold: Math.max(0, Math.floor(Number(save.gold)) || 0), armor: Math.max(0, Math.min(8, Math.floor(Number(save.armor)) || 0)), weapon: WEAPONS.includes(save.weapon?.type) && /^#[0-9a-f]{6}$/.test(save.weapon.color) ? save.weapon : null }
   const ev = [], emit = (type, data) => ev.push({ type, ...data })
   const pay = (n, from) => { s.gold += n; emit('gold', { n, from }) } // gold is just for the joy of it
@@ -82,7 +82,10 @@ export function newGame(save = {}) {
     const blast = !!b && s.charge >= CHARGE
     s.beat = { st: 'hit', t: 0, atk: move(b), from: s.d, blast, dur: HIT[blast ? 'blast' : e.type], move: ['leap', 'spin', 'dash'][s.hits % 3] }
     s.hits++
-    if (b) { s.hp = Math.max(0, s.hp - (blast ? BLAST : 1) - (s.giant ? 1 : 0) - (s.buddies ? 1 : 0)); s.charge = blast ? 0 : s.charge + 1 }
+    // helpers go first, one per bonk; a blast or a giant clears them all and hits the boss too
+    s.beat.pal = b ? s.pals : 0
+    if (s.pals && !blast && !s.giant) { s.pals--; s.charge++ }
+    else if (b) { s.pals = 0; s.hp = Math.max(0, s.hp - (blast ? BLAST : 1) - (s.giant ? 1 : 0) - (s.buddies ? 1 : 0)); s.charge = blast ? 0 : s.charge + 1 }
     emit('hit', { blast, foe: !!b, n: s.hits })
   }
   function start(r, l) {
@@ -90,6 +93,7 @@ export function newGame(save = {}) {
     go('walk'); emit('level')
   }
   function next() {
+    s.pals = 0
     if (s.enc[s.i].type == 'foe') pay(1, 'foe')
     s.enc[s.i].done = true; s.i++; while (s.giant && s.beat && s.enc[s.i].type == 'foe' && s.enc[s.i].row > 1) { s.enc[s.i++].done = true; pay(1, 'foe') } // a giant bonks the whole row
     s.beat = null; go('walk') }
@@ -100,7 +104,7 @@ export function newGame(save = {}) {
   function landed() {
     const b = foe(); if (!b) return next()
     if (s.hp > 0) return beat(s.beat.blast || s.charge == 2 ? 'wind' : 'ready') // the boss gets a turn after every two or three hits
-    if (s.phase + 1 < b.hits.length) { s.phase++; s.hp = s.total = b.hits[s.phase]; s.charge = 0; s.beat = null; go('phase'); return emit('phase') }
+    if (s.phase + 1 < b.hits.length) { s.phase++; s.hp = s.total = b.hits[s.phase]; s.charge = 0; s.pals = s.enc[s.i].pals.length; s.beat = null; go('phase'); return emit('phase') }
     s.beat = null; go('win'); emit('win'); pay(b.hits.length > 1 ? 50 : 20, 'boss')
   }
   function press() {
@@ -140,7 +144,7 @@ export function newGame(save = {}) {
       if (s.d >= e.d - STOP[e.type]) {
         if (e.type == 'chest' || e.type == 'door') go('wait')
         else if (e.type == 'camp') { finish(); go('camp'); emit('camp') }
-        else if (foe()) { s.phase = s.charge = 0; s.hp = s.total = foe().hits[0]; go('intro'); emit('intro') }
+        else if (foe()) { s.phase = s.charge = 0; s.hp = s.total = foe().hits[0]; s.pals = e.pals.length; go('intro'); emit('intro') }
         else { go('beat'); beat('ready') }
       }
     } else if (s.mode == 'open') { if (s.t > OPEN[e.type]) { if (e.type == 'chest') { if (s.prize == 'buddy') s.buddies = Math.min(3, s.buddies + 1); else if (s.prize in { giant: 1, zoom: 1 }) s[s.prize] = POWER } next() } }

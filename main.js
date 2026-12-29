@@ -32,6 +32,12 @@ const LEAVES = 160, leafMesh = new T.InstancedMesh(new T.PlaneGeometry(0.2, 0.12
 leafMesh.frustumCulled = false; scene.add(leafMesh)
 const LEAF = ['#ffd166', '#f2a93b', '#ffe6a3', '#e08a3c'].map(c => new T.Color(c)); let nextLeaf = 0
 function burst(p, n, v = 3, z = 1) { for (let i = 0; i < n; i++) { const k = nextLeaf++ % LEAVES, f = leaves[k], a = Math.random() * 2 * PI, q = v * (0.3 + Math.random()); f.p.copy(p); f.v.set(cos(a) * q, v * (0.3 + Math.random() * 0.9), sin(a) * q); f.l = 2.5 + Math.random() * 2; f.r = a; f.z = z; leafMesh.setColorAt(k, LEAF[k % 4]) } if (leafMesh.instanceColor) leafMesh.instanceColor.needsUpdate = true }
+const FROST = ['#e8fbff', '#a9e6ff', '#ffffff'].map(c => new T.Color(c)), from = new T.Vector3()
+function breathe(size, y) { // frosty breath, from the dragon's mouth to the knight
+  from.set(boss.x, y + 3 * size, -boss.d + 2.9 * size)
+  for (let i = 0; i < 3; i++) { const k = nextLeaf++ % LEAVES, f = leaves[k]; f.p.copy(from); f.v.set((-boss.x + (Math.random() - 0.5) * 3) * 1.9, (0.6 - from.y) * 1.8 + Math.random(), (-s.d - from.z + (Math.random() - 0.5) * 2) * 1.9); f.l = 0.9 + Math.random() * 0.4; f.r = Math.random() * 6; f.z = 1.6; leafMesh.setColorAt(k, FROST[k % 3]) }
+  if (leafMesh.instanceColor) leafMesh.instanceColor.needsUpdate = true
+}
 const MOTES = 220, mp = new Float32Array(MOTES * 3).map((_, i) => (Math.random() - 0.5) * (i % 3 == 1 ? 14 : 34)), moteGeo = new T.BufferGeometry(); moteGeo.setAttribute('position', new T.BufferAttribute(mp, 3))
 const motes = new T.Points(moteGeo, new T.PointsMaterial({ size: 0.13, map: halo.material.map, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false })); motes.frustumCulled = false; scene.add(motes)
 const MOTE = ['#ffe2a0', '#a9d8ff', '#ffb066', '#ffffff', '#ffe9c9', '#ffd27a']
@@ -69,6 +75,8 @@ add(prizes.giant, 'tube', '#fff1d6', [0, 0, 0], [0.17, 0.4, 0.17]); add(prizes.g
 for (let i = 0; i < 5; i++) { const a = i * 1.2566; add(prizes.zoom, 'cone', mat('#ffd34d', 1), [sin(a) * 0.25, cos(a) * 0.25, 0], [0.19, 0.42, 0.13], [0, 0, -a]) } add(prizes.zoom, 'ball', mat('#ffd34d', 1), [0, 0, 0], [0.22, 0.22, 0.13])
 ARMOR.forEach((_, k) => { prizes['armor' + k] = armorPiece(k) })
 for (const p of Object.values(prizes)) { p.add(glow('#ffd27a', 2.4, 0.5)); p.visible = false; scene.add(p) }
+const GROW = 0.24 // how much bigger a boss gets each round
+const aura = glow('#ffb84d', 1, 0); scene.add(aura)
 const PRIZE = { giant: 'GIANT KNIGHT', buddy: 'NEW BUDDY', zoom: 'SUPER SPEED' }
 prizes.weapon = new T.Group(); prizes.weapon.add(glow('#ffd27a', 2.4, 0.5)); scene.add(prizes.weapon)
 let worn = ''; const outfit = () => s.armor + (s.weapon ? s.weapon.type + s.weapon.color : ''), wear = () => { worn = outfit(); hero.gear(s.gear, s.armor, s.weapon) }
@@ -77,7 +85,7 @@ let buds = [], heroSize = 1, trail = 0
 // ---------- levels ----------
 let level = null, map = null, foes = [], friends = [], boss = null, clock = 0, walked = 0, hop = 0, bannerT = 0, bossScale = 1
 const KINDS = REGIONS.slice(0, LAST).map(r => r.boss.kind)
-const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.75, dragon: 1.85, lion: 1.8, king: 1.75 }
+const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.75, dragon: 1.6, lion: 1.8, king: 1.75 }
 const look = new T.Vector3(), camAt = new T.Vector3(), camTo = new T.Vector3(), v3 = new T.Vector3()
 function clear() {
   for (const f of [...foes, ...friends, ...buds, ...(boss?.pals || []), boss]) if (f) scene.remove(f.root)
@@ -130,7 +138,7 @@ function actCreature(p, dt, size, beat, dist) { // beat: null while just standin
   const t = clock, b = p.body, wind = beat?.st == 'wind' ? beat.t : -1
   let up = 0, strike = 0, back = 0, fwd = 0
   if (wind >= 0) { up = ease(wind / (WIND - 0.5)); strike = ease((wind - WIND + 0.4) / 0.35); if (wind > WIND) { strike = 1 - ease((wind - WIND) / 0.5); up = strike } }
-  else if (beat?.st == 'hit') back = sin(PI * clamp((beat.t / beat.dur - 0.4) / 0.6)) * (beat.blast ? 1.7 : 1)
+  else if (beat?.st == 'hit') back = beat.pal && !beat.blast ? 0 : sin(PI * clamp((beat.t / beat.dur - 0.4) / 0.6)) * (beat.blast ? 1.7 : 1)
   const a = beat?.atk || 'charge', arm = wind > WIND ? 0 : up * (1 - strike)
   b.scale.y = 1 + sin(t * 1.6) * 0.018; b.position.y = p.pair ? sin(t * 1.3) * 0.2 : 0
   let pitch = -back * 0.28, yaw = 0, aL = sin(t * 1.6) * 0.06, aR = aL, out = 0.08
@@ -142,7 +150,8 @@ function actCreature(p, dt, size, beat, dist) { // beat: null while just standin
   for (const [k, q, sg] of [['armL', aL, 1], ['armR', aR, -1]]) if (p[k]) { lean(p[k], 'x', q, dt, 14); lean(p[k], 'z', sg * out, dt) }
   if (p.head) p.head.rotation.y = sin(t * 0.7) * 0.08
   if (p.tail) p.tail.rotation.y = sin(t * 1.4) * 0.3
-  for (const w of p.wings) w.rotation.y = w.userData.side * (0.3 + sin(t * 1.5) * 0.22)
+  for (const w of p.wings) { w.rotation.y = w.userData.side * (0.3 + sin(t * 1.5) * 0.22); if (w.userData.flap) w.rotation.z = w.userData.side * sin(t * (p.up ? 5 : 1.6)) * (p.up ? 0.42 : 0.1) }
+  if (p.jaw) p.jaw.rotation.x = a == 'orb' ? 0.15 + arm * 0.35 + strike * 0.45 : 0.08 + sin(t * 1.1) * 0.05
   p.legs.forEach((l, i) => { l.rotation.x = a == 'charge' && arm ? sin(t * 7 + i * PI) * 0.18 * arm : l.rotation.x * 0.9 })
   p.root.scale.setScalar(size); return fwd
 }
@@ -158,7 +167,7 @@ function actHero(dt) {
     if (e.type == 'gap') { y = arc * 2; armR = -2.5 * arc }
     else if (b.blast) { armR = -2.9 * (1 - ease((q - 0.25) / 0.2)) - 0.4; y = arc * 0.5; twist = ease(q / 0.5) * 2 * PI }
     else {
-      if (foe && boss) side = arc * 0.8 * (boss.left ? boss.pals[boss.left - 1].root.position.x : boss.x || 0); else if (e.type == 'foe') side = arc * e.x; fwd = foe ? arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2)) : 0; armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
+      if (foe && boss) { b.aim ??= b.pal ? boss.pals[b.pal - 1].root.position.x : boss.x || 0; side = arc * (b.pal ? 1 : 0.8) * b.aim } else if (e.type == 'foe') side = arc * e.x; fwd = foe ? arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2) - (b.pal && !boss.pals[0].wild ? 0.9 : 0)) : 0; armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
       if (b.move == 'leap') y = arc * (foe ? 2 : 1); else if (b.move == 'spin') { y = arc * 0.7; twist = ease(q / 0.7) * 2 * PI; armR = -1.5 } else { spin = -ease(q / 0.6) * 2 * PI; y = arc * 0.4 }
     }
   } else if (b?.st == 'wind') { // dodges all by itself
@@ -179,11 +188,11 @@ function flyOff(f, dt, size) { // wheee
   const r = f.root; f.fly += dt; const q = f.fly / 0.9; r.visible = q < 1; if (!r.visible) return
   r.position.x += f.way * 6 * dt; r.position.z -= 9 * dt; r.position.y = 0.3 + sin(PI * q) * 3; r.rotation.x -= 9 * dt; r.scale.setScalar(size * (1 - ease((q - 0.7) / 0.3) * 0.99))
 }
-// Helpers beside a boss. They get bonked away one by one as its bar goes down, and come back for each new phase.
+// Helpers beside a boss. Each bonk sends one flying, then it's the boss's turn. They come back for each new phase.
 function actPals(dt) {
   const b = s.beat, n = boss.pals.length; if (!n) return
   const here = !!game.foe() && !boss.friend, landing = b?.st == 'hit' && b.t < b.dur * 0.4
-  if (!here) boss.left = boss.friend ? 0 : n; else if (s.mode == 'phase' || s.mode == 'intro') boss.left = n; else if (!landing) boss.left = max(0, Math.ceil(s.hp / s.total * (n + 1)) - 1)
+  if (!here) boss.left = boss.friend ? 0 : n; else if (s.mode != 'beat' && s.mode != 'win') boss.left = n; else if (!landing) boss.left = s.pals
   boss.pals.forEach((f, i) => {
     const r = f.root, big = !!f.wild, back = s.mode == 'phase' ? ease((s.t - 2.5) / 1) : 1
     if (i < boss.left && f.fly && s.mode == 'phase') { f.fly = 0; r.rotation.x = 0 }
@@ -238,13 +247,13 @@ function actLevel(dt) {
   for (const f of foes) actMinion(f, dt)
   if (boss) {
     const fighting = foe && m != 'win', here = foe && (m == 'beat' || m == 'intro' || m == 'phase' || m == 'win' || m == 'end')
-    const wantScale = foe ? 1 + s.phase * 0.18 : 1, grow = m == 'phase' ? ease((s.t - 1.4) / 2) : 1
-    bossScale = m == 'phase' ? mix(1 + (s.phase - 1) * 0.18, wantScale, grow) : wantScale
+    const wantScale = foe ? 1 + s.phase * GROW : 1, grow = m == 'phase' ? ease((s.t - 1.4) / 2) : 1
+    bossScale = m == 'phase' ? mix(1 + (s.phase - 1) * GROW, wantScale, grow) : wantScale
     let size = boss.big * bossScale
     const won = (m == 'win' || m == 'end' || boss.friend) && (here || boss.friend)
-    if (won) { boss.friend = 1; const q = m == 'win' ? ease((s.t - 0.4) / 1.2) : 1; size = mix(boss.big * (1 + (boss.phase || 0) * 0.18), boss.big * 0.38, q); if (boss.dark && q > 0.5 && !boss.lit) { boss.lit = 1; for (const k of boss.dark) { k.color.set('#e8c26a') } } }
+    if (won) { boss.friend = 1; const q = m == 'win' ? ease((s.t - 0.4) / 1.2) : 1; size = mix(boss.big * (1 + (boss.phase || 0) * GROW), boss.big * 0.38, q); if (boss.dark && q > 0.5 && !boss.lit) { boss.lit = 1; for (const k of boss.dark) { k.color.set('#e8c26a') } } }
     else boss.phase = s.phase
-    const fwd = actCreature(boss, dt, size, foe && b ? b : null, STOP[e?.type] || 6)
+    const fwd = actCreature(boss, dt, size, foe && b ? b : m == 'phase' && s.t > 1.3 && s.t < 4.2 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 1.3) / 0.8) * 1.05 } : null, STOP[e?.type] || 6)
     // prowls from side to side, always watching the knight; holds still to attack
     const prowl = foe && m == 'beat' && !won, moving = prowl && b.st != 'wind' && s.idle < 25
     if (moving) boss.pace = (boss.pace || 0) + dt
@@ -253,11 +262,16 @@ function actLevel(dt) {
     const knock = b?.st == 'hit' && b.blast && foe ? sin(PI * clamp((b.t / b.dur - 0.45) / 0.55)) * 1.6 : 0
     let z = -boss.d + (won ? 0 : fwd - knock), y = moving ? abs(sin(clock * 4.5)) * 0.22 * steps : 0
     if (!won) boss.root.position.x = boss.x
+    if (boss.flies) { // dragons take off: baby ones always, the big one from round two
+      const go = !won && foe && (boss.flies < 1 || s.phase > 0) && !(m == 'phase' && s.phase == 1 && s.t < 1.6); boss.up = (boss.up || 0) + ((go ? 1 : 0) - (boss.up || 0)) * (1 - exp(-2 * dt)); if (boss.up < 0.01) boss.up = 0
+      y += boss.up * (1 * boss.flies + sin(clock * 2.5) * 0.3); boss.legs.forEach(l => { l.rotation.x += (0.5 * boss.up - l.rotation.x) * 0.2 })
+      if (boss.kind == 'dragon' && b?.st == 'wind' && b.atk == 'orb' && b.t > WIND - 0.75 && b.t < WIND) breathe(size, y)
+    }
     if (m == 'phase') { const kneel = sin(PI * clamp(s.t / 1.8)); boss.root.scale.y = size * (1 - kneel * 0.22); lean(boss.root, 'x', kneel * 0.2 - 0.1, dt) }
     if (won) { y = abs(sin(clock * 2.6)) * 0.3; if (e?.type != 'mini' || m == 'win') z = mix(-boss.d, -s.d - 2.2, m == 'win' ? ease((s.t - 1.2) / 1.5) : m == 'end' ? 1 : 0); boss.root.position.x = mix(0, m == 'end' ? 2.8 : 2.2, m == 'win' ? ease((s.t - 1.2) / 1.5) : 1) }
     boss.root.visible = boss.d - s.d < 60; boss.root.position.y = y; if (!won || m == 'win' || m == 'end') boss.root.position.z = z
     boss.grow.forEach((set, i) => { const g = won ? 1 : s.phase > i + 1 ? 1 : s.phase == i + 1 ? (m == 'phase' ? ease((s.t - 1.8) / 2) : 1) : 0; for (const o of set) o.scale.copy(o.userData.full).multiplyScalar(max(0.001, g)) })
-    if (b?.st == 'hit' && foe && b.t > b.dur * 0.45 && !b.pop) { b.pop = 1; burst(v3.set(boss.x, 2.6, -boss.d + 2), b.blast ? 50 : 14, b.blast ? 5 : 3, b.blast ? 2 : 1.3) }
+    if (b?.st == 'hit' && foe && (!b.pal || b.blast) && b.t > b.dur * 0.45 && !b.pop) { b.pop = 1; burst(v3.set(boss.x, 2.6, -boss.d + 2), b.blast ? 50 : 14, b.blast ? 5 : 3, b.blast ? 2 : 1.3) }
     // what the baddie sends over
     const dist = foe ? STOP[e.type] : 6, q = b?.st == 'wind' && foe ? ease((b.t - WIND + 0.6) / 0.6) : 0, atk = b?.atk
     wave.visible = atk == 'slam' && q > 0 && q < 1; if (wave.visible) { wave.position.set(boss.x, 0.25, -boss.d); wave.scale.set(q * dist, q * dist, 3); wave.material.opacity = 0.75 }
@@ -268,7 +282,10 @@ function actLevel(dt) {
     if (blast) { const r = ease((b.t / b.dur - 0.12) / 0.36); orb.position.set(boss.x * r, mix(3, from * 0.75, r), mix(-s.d, -boss.d + 1.5, r)); orb.scale.setScalar(1.4 + r * 2) }
     else if (charged) { orb.position.set(hero.root.position.x, hero.root.position.y + 2.7 + sin(clock * 3) * 0.1, hero.root.position.z); orb.scale.setScalar(1.2) } // big one ready!
     else if (orb.visible) { orb.position.set((1 - q) * (boss.x + 1.5 * size), mix(from, 0.8, q) + sin(PI * q) * 1.2, mix(-boss.d + zz, -s.d + 1, q)); orb.scale.setScalar(ease(b.t / 0.8) * 1.5) }
-  } else wave.visible = gust.visible = orb.visible = false
+    if (m == 'phase' && s.t > 1.5 && s.t < 3.6) { const k = (s.t - 1.5) / 2.1; wave.visible = true; wave.position.set(0, 0.25, -boss.d); wave.scale.set(2 + k * 13, 2 + k * 13, 3); wave.material.opacity = 0.7 * (1 - k) } // power ripples out
+    const power = won || !foe ? 0 : m == 'phase' ? s.phase - 1 + ease((s.t - 1.4) / 2) : s.phase // glows more every round
+    aura.material.opacity = power * 0.32; aura.position.set(boss.root.position.x, size * 2.2, boss.root.position.z - 2.5); aura.scale.setScalar(size * 8)
+  } else aura.material.opacity = 0, wave.visible = gust.visible = orb.visible = false
   if (boss) actPals(dt)
   actPrizes(dt)
   friends.forEach((f, i) => {
@@ -299,10 +316,11 @@ function camera(dt, k = 1) {
   else if (m == 'camp') { const a = 0.7 + s.t * 0.09 * CALM; camAt.set(sin(a) * 5.5, 2.3, z - 1 + cos(a) * 5.5); camTo.set(0, 0.9, z - 1); q = 1.2 }
   else if (m == 'end') { const a = s.t * 0.13 * CALM - PI; camAt.set(sin(a) * 11, 3.6 + sin(s.t * 0.1) * 1.2, z + cos(a) * 11); camTo.set(0, 2, z); q = 1.4 }
   else if (foe && (m == 'intro' || m == 'phase' || m == 'win')) { // sweep all the way around
-    const mini = e.type == 'mini', D = STOP[e.type], big = foe.hits.length > 1 ? 1 + s.phase * 0.18 : 0.7
+    const mini = e.type == 'mini', D = STOP[e.type], big = foe.hits.length > 1 ? 1 + s.phase * GROW : 0.7
     if (m == 'win') { const a = 0.3 - ease(s.t / 6) * 2.5, w = ease(s.t / 1.8); camAt.set(sin(a) * mix(13, 7, w), 3, z - 1 + cos(a) * mix(13, 7, w)); camTo.set(0.8, mix(3, 1.4, w), z - mix(D * 0.6, 1.2, w)); q = 1.3 }
+    else if (m == 'phase') { const p = ease((s.t - 1.2) / 2.6), a = mix(-0.55, 0.32, ease(s.t / PHASE)) * CALM, R = mix(10, D + 9 + s.phase * 1.4, p); camAt.set(sin(a) * R, mix(1.7, 3, p), -boss.d + cos(a) * R); camTo.set(0, mix(3.6, 4.6 + s.phase * 0.7, p), -boss.d + 1) }
     else { const len = m == 'intro' ? INTRO : PHASE, p = ease(s.t / (len - 0.8)), turn = m == 'intro' ? PI * 0.8 : 2 * PI, a = 0.25 + turn * (1 - p) * CALM, R = mix(mini ? 8 : 12, D + 7.5, p); camAt.set(sin(a) * R, mix(1.6, 3.6, p) + sin(PI * p) * 3 * big, -boss.d + cos(a) * R); camTo.set(0, mix(4.4 * big * (mini ? 0.9 : 1.2), mini ? 1.9 : 3.8, p), -boss.d + p * D * 0.35); q = 3 }
-  } else if (foe) { const a = 0.32 + sin(clock * 0.22) * 0.28 * CALM, mini = e.type == 'mini'; const R = mini ? 7.6 : 9.6; camAt.set(sin(a) * R, 3, z + cos(a) * R); camTo.set(0, mini ? 1.5 : 2.9 + s.phase * 0.45, z - STOP[e.type] * 0.6) }
+  } else if (foe) { const a = 0.32 + sin(clock * 0.22) * 0.28 * CALM, mini = e.type == 'mini'; const R = mini ? 7.6 : 9.6 + s.phase * 1.3; camAt.set(sin(a) * R, 3, z + cos(a) * R); camTo.set(0, mini ? 1.5 : 2.9 + s.phase * 0.8, z - STOP[e.type] * 0.6) }
   else { const g = 1 + (heroSize - 1) * 0.45; camAt.set((3 + sin(clock * 0.15) * 1.2 * CALM) * g, 2.7 * g, z + 6.4 * g); camTo.set(0, 1.35 * g, z - 3.5) }
   if (level) camAt.y = max(camAt.y, level.heightAt(camAt.x, camAt.z) + 1.2)
   if (!k) return
@@ -313,10 +331,15 @@ function hud(dt) {
   if (bannerT > 0 && (bannerT -= dt) <= 0) show('banner', false)
   const m = s.mode, foe = game.foe(), e = s.enc[s.i]; show('title', m == 'title' && !loading)
   sub(loading ? '' : m == 'title' ? 'PRESS' : m == 'map' && map ? REGIONS[s.sel].name : '')
-  const fight = foe && (m == 'beat' || (m == 'intro' && s.t > 2.5) || (m == 'phase' && s.t > 3.5)); show('boss', fight, undefined)
-  if (fight) { if (el('name').textContent != foe.name) el('name').textContent = foe.name; const w = s.hp / s.total * 100 + '%'; if (el('fill').style.width != w) el('fill').style.width = w }
+  const fight = foe && (m == 'beat' || (m == 'intro' && s.t > 2.5) || m == 'phase'); show('boss', fight, undefined)
+  if (fight) { // one long bar for the whole fight; it never fills back up
+    const rounds = foe.hits.length, name = rounds > 1 ? `${foe.name} · ${s.phase + 1} OF ${rounds}` : foe.name, all = foe.hits.reduce((a, b) => a + b), left = foe.hits.slice(s.phase + 1).reduce((a, b) => a + b, 0) + s.hp, w = left / all * 100 + '%'
+    if (el('name').textContent != name) { el('name').textContent = name; el('notches').innerHTML = foe.hits.slice(1).map((_, i) => `<i style="left:${foe.hits.slice(i + 1).reduce((a, b) => a + b) / all * 100}%"></i>`).join('') }
+    if (el('fill').style.width != w) el('fill').style.width = w
+  }
   const cue = (at, text) => { if (s.t >= at && s.t - dt < at) banner(text, 3) }
   if (m == 'intro') cue(0.6, foe.name)
+  if (m == 'phase') cue(1.3, s.phase + 1 == foe.hits.length ? 'FINAL ROUND' : `ROUND ${s.phase + 1}`)
   if (m == 'win') { cue(0.6, e.type == 'mini' ? 'NEW FRIEND' : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(4.2, REGIONS[s.region].gear); if (s.t > 4.2 && s.t - dt <= 4.2) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g, s.armor, s.region == 2 ? AMBER : s.weapon); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
   if (m == 'end') cue(2, 'LITTLE EMBER')
 }
