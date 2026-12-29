@@ -37,10 +37,11 @@ export const sfx = {
   tick: i => chime([[0, 3, 5, 7, 10, 12][i]], 0, 0.15),
   chosen: () => chime([0, 7, 12, 15]),
   hop: () => tone(240, 380, 0.15, 0.12),
-  wind: () => tone(hz(-12), hz(-5), 2.4, 0.06, 'triangle', 0, 1.6),
-  ripe: () => chime([19], 0, 0.14),
-  hit(foe) { chime([12, 16, 19], 0.06, 0.18); if (foe) { tone(120, 50, 0.6, 0.5, 'sine', 0.95); hiss(900, 250, 0.4, 0.2, 0.95) } },
-  miss: () => { tone(200, 110, 0.5, 0.2, 'sine'); hiss(400, 200, 0.4, 0.1) },
+  wind: () => tone(hz(-24), hz(-14), 1.4, 0.16, 'triangle', 0, 0.9),
+  hit(n, foe, blast) { // each bonk is the next note of a little tune
+    const k = [0, 3, 5, 7, 10, 12, 10, 7][n % 8]; tone(hz(k + 12), hz(k + 12), 0.5, 0.2, 'triangle', 0.1); hiss(500, 1500, 0.16, 0.1)
+    if (blast) { chime([0, 7, 12, 19], 0.06, 0.2); tone(90, 40, 0.9, 0.6, 'sine', 0.5); hiss(300, 900, 0.6, 0.25, 0.4) } else tone(foe ? 130 : 220, 60, 0.25, 0.4, 'sine', 0.2)
+  },
   open: () => { tone(70, 95, 1.6, 0.3, 'sine', 0, 0.5); chime([0, 4, 7, 12, 16], 0.2) },
   intro: () => { for (let i = 0; i < 3; i++) tone(75, 38, 1.4, 0.6, 'sine', i * 1.6) },
   phase: () => { tone(60, 90, 4, 0.4, 'sine', 0, 2); hiss(200, 1500, 5, 0.12, 0, 3.5); chime([0, 7, 12, 19, 24], 0.35, 0.16) },
@@ -49,11 +50,11 @@ export const sfx = {
 }
 // Four-bar loops. Each chord: bass note, then the notes of the chord.
 const SONGS = {
-  calm: { bar: 5, chords: [[-24, 0, 3, 7], [-28, -4, 0, 3], [-21, 3, 7, 10], [-26, -2, 2, 5]] },
-  walk: { bar: 3.6, chords: [[-24, 0, 3, 7], [-19, 0, 5, 9], [-21, 3, 7, 10], [-26, -2, 5, 10]], lead: [7, null, 10, 12, 9, null, 5, null, 10, null, 7, 3, 5, null, 2, null] },
+  calm: { bar: 4, chords: [[-24, 0, 3, 7], [-28, -4, 0, 3], [-21, 3, 7, 10], [-26, -2, 2, 5]] },
+  walk: { bar: 2.5, chords: [[-24, 0, 3, 7], [-19, 0, 5, 9], [-21, 3, 7, 10], [-26, -2, 5, 10]], lead: [7, null, 10, 12, 9, null, 5, null, 10, null, 7, 3, 5, null, 2, null] },
   camp: { bar: 5, chords: [[-24, 0, 4, 7], [-19, 0, 5, 9], [-15, 0, 4, 9], [-17, -1, 2, 7]], lead: [7, null, 4, null, 9, null, 5, null, 4, null, 0, null, 2, null, null, null] },
-  fight: { bar: 2.8, chords: [[-24, 0, 3, 7], [-28, -4, 0, 3], [-19, -4, 0, 5], [-17, -5, -1, 2]], lead: [12, null, null, 10, 8, null, 7, null, 8, null, null, 5, 7, null, null, null] },
-  win: { bar: 3.2, chords: [[-24, 0, 4, 7], [-19, 0, 5, 9], [-17, -1, 2, 7], [-24, 0, 4, 7]], lead: [12, null, 7, 12, 14, null, 9, null, 14, null, 11, 14, 16, null, null, null] },
+  fight: { bar: 1.9, chords: [[-24, 0, 3, 7], [-28, -4, 0, 3], [-19, -4, 0, 5], [-17, -5, -1, 2]], lead: [12, null, null, 10, 8, null, 7, null, 8, null, null, 5, 7, null, null, null] },
+  win: { bar: 2.4, chords: [[-24, 0, 4, 7], [-19, 0, 5, 9], [-17, -1, 2, 7], [-24, 0, 4, 7]], lead: [12, null, 7, 12, 14, null, 9, null, 14, null, 11, 14, 16, null, null, null] },
 }
 let song = '', bar = 0, left = 0
 // more: 0 to 3, how grand it should be. Each step adds players: harp, drums, choir.

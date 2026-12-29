@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { newGame, REGIONS, LAST, WIND, HIT, MISS, INTRO, PHASE, STOP } from './sim.js'
+import { newGame, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, STOP } from './sim.js'
 import { knight, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { audio, music, sfx, sleep } from './sound.js'
@@ -23,11 +23,8 @@ sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.sha
 scene.add(hemi, sun, sun.target)
 const hero = knight(); scene.add(hero.root); hero.root.rotation.y = PI
 
-// the ring that closes in around the knight
-const ringMat = () => new T.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false, side: T.DoubleSide, toneMapped: false })
-const target = new T.Mesh(new T.RingGeometry(1.12, 1.24, 64), ringMat()), closing = new T.Mesh(new T.RingGeometry(1.1, 1.22, 64), ringMat()), halo = glow('#ffc25a', 4.6, 0)
-halo.material.depthTest = false; for (const r of [target, closing, halo]) { r.renderOrder = 10; scene.add(r) }
-const WHITE = new T.Color('#dfeaf0'), GOLDEN = new T.Color('#ffcc55')
+// soft light around the knight: "press me", and brighter when the big blast is ready
+const halo = glow('#ffc25a', 4.6, 0); halo.material.depthTest = false; halo.renderOrder = 10; scene.add(halo)
 
 // leaves that burst out of things, and motes that drift in the air
 const LEAVES = 160, leafMesh = new T.InstancedMesh(new T.PlaneGeometry(0.2, 0.12), new T.MeshBasicMaterial({ side: T.DoubleSide, toneMapped: false }), LEAVES), leaves = Array.from({ length: LEAVES }, () => ({ l: 0, p: new T.Vector3(), v: new T.Vector3(), r: 0, z: 1 }))
@@ -45,7 +42,7 @@ const gust = new T.Mesh(new T.TorusGeometry(2.2, 0.16, 6, 28, PI), fxMat('#ffe9b
 const orb = new T.Group(); add(orb, 'ball', mat('#ffd27a', 2), [0, 0, 0], 0.32); orb.add(glow('#ffbe55', 2.6)); scene.add(wave, gust, orb)
 
 // ---------- levels ----------
-let level = null, map = null, foes = [], friends = [], boss = null, clock = 0, walked = 0, hop = 0, orbit = 0, wasRipe = false, bannerT = 0, bossScale = 1, calmT = 0
+let level = null, map = null, foes = [], friends = [], boss = null, clock = 0, walked = 0, hop = 0, bannerT = 0, bossScale = 1
 const KINDS = REGIONS.slice(0, LAST).map(r => r.boss.kind)
 const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.75, dragon: 1.85, lion: 1.8, king: 1.75 }
 const pos = new T.Vector3(), look = new T.Vector3(), camAt = new T.Vector3(), camTo = new T.Vector3(), v3 = new T.Vector3()
@@ -68,8 +65,8 @@ function loadMap() { clear(); map = makeMap(); scene.add(map.group); hero.root.v
 function loadTitle() { s.region = 0; s.i = 0; s.enc = [{ type: 'foe', d: 400 }]; clear(); level = buildLevel(0, [{ type: 'camp', d: 60 }]); scene.add(level.group); hero.gear(s.gear); hero.root.visible = true; s.d = 0; sky.look(0, 0.1); sky.tree(0.5, true); snap() }
 function loadEnd() { KINDS.forEach((k, i) => { if (!friends[i]) addFriend(k, 0, 0) }); sky.look(5, 1); sky.tree(1, true) }
 function snap() { camera(1, 0); cam.position.copy(camAt); look.copy(camTo) }
-function veil(f) { el('veil').style.opacity = 1; setTimeout(() => { f(); el('veil').style.opacity = 0 }, 1150) }
-function banner(text, secs = 4) { show('banner', true, text); bannerT = secs }
+function veil(f) { el('veil').style.opacity = 1; setTimeout(() => { f(); el('veil').style.opacity = 0 }, 650) }
+function banner(text, secs = 2.5) { show('banner', true, text); bannerT = secs }
 const sub = text => show('sub', !!text, text || undefined)
 
 let loading = false
@@ -82,11 +79,10 @@ function on(e) {
   else if (e.type == 'save') store()
   else if (e.type == 'tick') { if (map) map.select(e.i); sfx.tick(e.i) }
   else if (e.type == 'hop') { hop = 0.45; sfx.hop() }
-  else if (e.type == 'wind') { wasRipe = false; sfx.wind() }
-  else if (e.type == 'hit') { sfx.hit(!!game.foe()); burst(v3.copy(hero.root.position).setY(1), 6, 1.5) }
+  else if (e.type == 'wind') sfx.wind()
+  else if (e.type == 'hit') sfx.hit(e.n, e.foe, e.blast)
   else if (e.type == 'open') sfx.open()
-  else if (e.type == 'miss') sfx.miss()
-  else if (e.type == 'intro') { sfx.intro(); orbit = 0 }
+  else if (e.type == 'intro') sfx.intro()
   else if (e.type == 'phase') { sfx.phase(); sky.look(s.region, s.phase * 0.5); burst(boss.root.position, 40, 6, 2)
     if (s.region == LAST && s.phase == 2) KINDS.forEach((k, i) => addFriend(k, [-4.2, 4.2, -6.8, 6.8, 9][i], -s.d - [0, 0, 1.5, 1.5, 3][i], 0.5)) }
   else if (e.type == 'win') { sfx.win(); sky.look(s.region, 1); burst(v3.copy(boss.root.position).setY(3), 80, 6, 2.2); if (s.enc[s.i].type == 'boss' && s.region < LAST) sky.tree((game.embers() + (s.prog[s.region] < 3 ? 1 : 0)) / 5, false) }
@@ -98,11 +94,9 @@ const lean = (o, k, v, dt, q = 8) => { o.rotation[k] += (v - o.rotation[k]) * (1
 function actCreature(p, dt, size, beat, dist) { // beat: null while just standing about
   const t = clock, b = p.body, wind = beat?.st == 'wind' ? beat.t : -1
   let up = 0, strike = 0, back = 0, fwd = 0
-  if (wind >= 0) { up = ease(wind / (WIND - 0.7)); strike = ease((wind - WIND + 0.6) / 0.5) }
-  else if (beat?.st == 'miss') strike = 1 - ease(beat.t / 0.8)
-  else if (beat?.st == 'hit') { strike = 1 - ease(beat.t / 0.6); back = beat.t > 0.95 ? sin(PI * clamp((beat.t - 0.95) / 0.7)) : 0 }
-  if (wind < 0 && strike) up = 1
-  const a = beat?.atk || 'charge', arm = up * (1 - strike)
+  if (wind >= 0) { up = ease(wind / (WIND - 0.5)); strike = ease((wind - WIND + 0.4) / 0.35); if (wind > WIND) { strike = 1 - ease((wind - WIND) / 0.5); up = strike } }
+  else if (beat?.st == 'hit') back = sin(PI * clamp((beat.t / beat.dur - 0.4) / 0.6)) * (beat.blast ? 1.7 : 1)
+  const a = beat?.atk || 'charge', arm = wind > WIND ? 0 : up * (1 - strike)
   b.scale.y = 1 + sin(t * 1.6) * 0.018; b.position.y = p.pair ? sin(t * 1.3) * 0.2 : 0
   let pitch = -back * 0.28, yaw = 0, aL = sin(t * 1.6) * 0.06, aR = aL, out = 0.08
   if (a == 'slam') { pitch += p.quad ? -arm * 0.42 : -arm * 0.14 + strike * 0.2; aL = aR = -arm * 2.75 - strike * 0.9 }
@@ -120,89 +114,85 @@ function actCreature(p, dt, size, beat, dist) { // beat: null while just standin
 function actHero(dt) {
   const h = hero, r = h.root, b = s.beat, m = s.mode, e = s.enc[s.i], foe = game.foe()
   const walking = (m == 'walk' && !loading) || (e?.type == 'gap' && b?.st == 'hit'), sitting = m == 'camp' || m == 'go'
-  hop = max(0, hop - dt); let y = hop ? sin(PI * hop / 0.45) * 0.55 : 0, fwd = 0, side = 0, spin = 0, armR = 0.1, turn = PI
-  if (walking) walked += dt * 7
+  hop = max(0, hop - dt); let y = hop ? sin(PI * hop / 0.45) * 0.55 : 0, fwd = 0, side = 0, spin = 0, twist = 0, armR = 0.1, turn = PI
+  if (walking) walked += dt * 11
   h.legs.forEach((l, i) => { l.rotation.x = sitting ? -1.35 : walking ? sin(walked + i * PI) * 0.6 : l.rotation.x * 0.85 })
   h.body.position.y = sitting ? -0.24 : walking ? abs(sin(walked)) * 0.05 : sin(clock * 2) * 0.012
   if (b?.st == 'hit') {
-    const t = b.t
-    if (e.type == 'gap') { const q = clamp(t / 1.2); y = sin(PI * q) * 1.9; armR = -2.5 * sin(PI * q) }
+    const q = clamp(b.t / b.dur), arc = sin(PI * q)
+    if (e.type == 'gap') { y = arc * 2; armR = -2.5 * arc }
+    else if (b.blast) { armR = -2.9 * (1 - ease((q - 0.25) / 0.2)) - 0.4; y = arc * 0.5; twist = ease(q / 0.5) * 2 * PI }
     else {
-      const roll = clamp(t / 0.55), go = clamp((t - 0.55) / 0.4), home = ease((t - 1.05) / 0.6), reach = foe ? STOP[e.type] - (e.type == 'boss' ? 3 : 2) : 1.4
-      if (b.atk == 'slam') { y = sin(PI * roll) * 1.4 } else if (b.atk == 'orb') armR = -2.4 * sin(PI * roll); else if (foe) { side = sin(PI * roll) * 1.5; spin = -ease(roll) * 2 * PI }
-      fwd = ease(go) * reach * (1 - home); y += t > 0.55 ? sin(PI * clamp((t - 0.55) / 1.1)) * (foe ? 2.2 : 1) : 0; if (t > 0.55) armR = mix(-2.7, 0.3, ease((t - 0.85) / 0.2))
+      fwd = foe ? arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2)) : 0; armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
+      if (b.move == 'leap') y = arc * (foe ? 2 : 1); else if (b.move == 'spin') { y = arc * 0.7; twist = ease(q / 0.7) * 2 * PI; armR = -1.5 } else { spin = -ease(q / 0.6) * 2 * PI; y = arc * 0.4 }
     }
-  } else if (b?.st == 'miss') { const q = b.t / MISS; fwd = -sin(PI * clamp(q * 1.1)) * 1.1; spin = ease(q / 0.4) * 2 * PI; y = sin(PI * clamp(q / 0.4)) * 0.6; h.body.position.y -= sin(PI * clamp((q - 0.35) / 0.6)) * 0.22 }
-  else if (b?.st == 'wind') armR = -0.7
+  } else if (b?.st == 'wind') { // dodges all by itself
+    const q = clamp((b.t - WIND + 0.4) / 0.75); if (b.atk == 'slam') y = sin(PI * q) * 1.6; else { side = sin(PI * q) * -2; spin = -ease(q) * 2 * PI }
+  } else if (s.dash && m == 'walk') { spin = -ease(1 - s.dash / 0.45) * 2 * PI; hop = 0 }
   if (m == 'win' || m == 'end') { y += abs(sin(clock * 2.6)) * 0.22; armR = -2.8; if (s.t > 3 && e?.type == 'boss') turn = PI + 0.9 * sin(clock * 0.4) }
-  if (m == 'open') armR = -1.3 * sin(PI * clamp(s.t / 2))
+  if (m == 'open') armR = -1.3 * sin(PI * clamp(s.t))
   r.position.set(side, y, -s.d - fwd); r.rotation.x = 0; r.rotation.y += (turn - r.rotation.y) * min(1, dt * 4)
-  h.body.rotation.x = spin * -1; if (spin) { h.body.position.z = 0; const c = 0.75; h.body.position.y = c - c * cos(spin); h.body.position.z = c * sin(spin) } else h.body.position.z = 0
+  h.body.rotation.y = twist; h.body.rotation.x = spin * -1; if (spin) { h.body.position.z = 0; const c = 0.75; h.body.position.y = c - c * cos(spin); h.body.position.z = c * sin(spin) } else h.body.position.z = 0
   lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', walking ? sin(walked) * 0.5 : 0, dt)
   h.cape.rotation.x = 0.16 + (walking ? 0.28 : 0) + sin(clock * 2.2) * 0.07; h.ember.position.y = 1.55 + sin(clock * 1.7) * 0.12; h.ember.position.x = 0.65 + sin(clock * 0.9) * 0.08
 }
 function actLevel(dt) {
   const b = s.beat, e = s.enc[s.i], foe = game.foe(), m = s.mode
   for (const f of foes) {
-    const mine = f.i == s.i && b, gone = f.i < s.i
+    const mine = f.i == s.i && s.mode == 'beat' && b, gone = f.i < s.i
     const fwd = actCreature(f, dt, 1, mine ? { ...b, atk: 'charge' } : null, STOP.foe)
-    let k = gone ? 0.001 : 1; if (mine && b.st == 'hit') { k = max(0.001, 1 - ease((b.t - 0.95) / 0.4)); if (b.t > 0.95 && !f.pop) { f.pop = 1; burst(f.root.position, 18, 2.6) } }
+    let k = gone ? 0.001 : 1; if (mine && b.st == 'hit') { k = max(0.001, 1 - ease((b.t - 0.25) / 0.18)); if (b.t > 0.25 && !f.pop) { f.pop = 1; burst(f.root.position, 18, 2.6) } }
     f.root.visible = k > 0.01; f.root.scale.setScalar(k); f.root.position.z = -s.enc[f.i].d + fwd; f.root.position.y = abs(sin(clock * 2 + f.i)) * 0.1
   }
   if (boss) {
     const fighting = foe && m != 'win', here = foe && (m == 'beat' || m == 'intro' || m == 'phase' || m == 'win' || m == 'end')
-    const wantScale = foe ? 1 + s.phase * 0.18 : 1, grow = m == 'phase' ? ease((s.t - 2.5) / 3) : 1
+    const wantScale = foe ? 1 + s.phase * 0.18 : 1, grow = m == 'phase' ? ease((s.t - 1.4) / 2) : 1
     bossScale = m == 'phase' ? mix(1 + (s.phase - 1) * 0.18, wantScale, grow) : wantScale
     let size = boss.big * bossScale
     const won = (m == 'win' || m == 'end' || boss.friend) && (here || boss.friend)
-    if (won) { boss.friend = 1; const q = m == 'win' ? ease((s.t - 1) / 2) : 1; size = mix(boss.big * (1 + (boss.phase || 0) * 0.18), boss.big * 0.38, q); if (boss.dark && q > 0.5 && !boss.lit) { boss.lit = 1; for (const k of boss.dark) { k.color.set('#e8c26a') } } }
+    if (won) { boss.friend = 1; const q = m == 'win' ? ease((s.t - 0.4) / 1.2) : 1; size = mix(boss.big * (1 + (boss.phase || 0) * 0.18), boss.big * 0.38, q); if (boss.dark && q > 0.5 && !boss.lit) { boss.lit = 1; for (const k of boss.dark) { k.color.set('#e8c26a') } } }
     else boss.phase = s.phase
     const fwd = actCreature(boss, dt, size, foe && b ? b : null, STOP[e?.type] || 6)
     let z = -boss.d + (won ? 0 : fwd), y = 0
     if (m == 'intro') y = 0
-    if (m == 'phase') { const kneel = sin(PI * clamp(s.t / 3)); boss.root.scale.y = size * (1 - kneel * 0.22); lean(boss.root, 'x', kneel * 0.2 - 0.1, dt) }
-    if (won) { y = abs(sin(clock * 2.6)) * 0.3; if (e?.type != 'mini' || m == 'win') z = mix(-boss.d, -s.d - 2.2, m == 'win' ? ease((s.t - 2.5) / 2) : m == 'end' ? 1 : 0); boss.root.position.x = mix(0, m == 'end' ? 2.8 : 2.2, m == 'win' ? ease((s.t - 2.5) / 2) : 1) }
+    if (m == 'phase') { const kneel = sin(PI * clamp(s.t / 1.8)); boss.root.scale.y = size * (1 - kneel * 0.22); lean(boss.root, 'x', kneel * 0.2 - 0.1, dt) }
+    if (won) { y = abs(sin(clock * 2.6)) * 0.3; if (e?.type != 'mini' || m == 'win') z = mix(-boss.d, -s.d - 2.2, m == 'win' ? ease((s.t - 1.2) / 1.5) : m == 'end' ? 1 : 0); boss.root.position.x = mix(0, m == 'end' ? 2.8 : 2.2, m == 'win' ? ease((s.t - 1.2) / 1.5) : 1) }
     boss.root.position.y = y; if (!won || m == 'win' || m == 'end') boss.root.position.z = z
-    boss.grow.forEach((set, i) => { const g = won ? 1 : s.phase > i + 1 ? 1 : s.phase == i + 1 ? (m == 'phase' ? ease((s.t - 3) / 3) : 1) : 0; for (const o of set) o.scale.copy(o.userData.full).multiplyScalar(max(0.001, g)) })
-    if (b?.st == 'hit' && foe && b.t > 0.95 && !b.pop) { b.pop = 1; burst(v3.copy(hero.root.position).setY(2.5), 24, 3.5, 1.4) }
+    boss.grow.forEach((set, i) => { const g = won ? 1 : s.phase > i + 1 ? 1 : s.phase == i + 1 ? (m == 'phase' ? ease((s.t - 1.8) / 2) : 1) : 0; for (const o of set) o.scale.copy(o.userData.full).multiplyScalar(max(0.001, g)) })
+    if (b?.st == 'hit' && foe && b.t > b.dur * 0.45 && !b.pop) { b.pop = 1; burst(v3.set(0, 2.6, -boss.d + 2), b.blast ? 50 : 14, b.blast ? 5 : 3, b.blast ? 2 : 1.3) }
     // what the baddie sends over
-    const dist = foe ? STOP[e.type] : 6, q = b?.st == 'wind' && foe ? ease((b.t - WIND + 0.75) / 0.75) : 0, atk = b?.atk
-    wave.visible = atk == 'slam' && q > 0; if (wave.visible) { wave.position.set(0, 0.25, -boss.d); wave.scale.set(q * dist, q * dist, 3); wave.material.opacity = 0.75 }
-    gust.visible = atk == 'sweep' && q > 0; if (gust.visible) { gust.position.set(0, 0.8, -boss.d + 1 + q * (dist - 3)); gust.material.opacity = 0.6 }
-    orb.visible = atk == 'orb' && (b.st == 'wind' || (b.st == 'hit' && b.t < 1)); if (orb.visible) {
-      const from = boss.quad ? 3 * size : 2.7 * size, zz = boss.quad ? 2.4 * size : 1.5 * size, r = b.st == 'hit' ? 1 - ease(b.t / 0.95) : q
-      orb.position.set((1 - r) * 1.5 * size, mix(from, 1, r) + sin(PI * r) * 1.2, mix(-boss.d + zz, -s.d - 0.6, r)); orb.scale.setScalar((b.st == 'wind' ? ease(b.t / 1.5) : 1) * (1 + (dist > 7 ? 0.7 : 0.2))) }
+    const dist = foe ? STOP[e.type] : 6, q = b?.st == 'wind' && foe ? ease((b.t - WIND + 0.6) / 0.6) : 0, atk = b?.atk
+    wave.visible = atk == 'slam' && q > 0 && q < 1; if (wave.visible) { wave.position.set(0, 0.25, -boss.d); wave.scale.set(q * dist, q * dist, 3); wave.material.opacity = 0.75 }
+    gust.visible = atk == 'sweep' && q > 0 && q < 1; if (gust.visible) { gust.position.set(0, 0.8, -boss.d + 1 + q * (dist - 3)); gust.material.opacity = 0.6 }
+    const blast = b?.st == 'hit' && b.blast, from = boss.quad ? 3 * size : 2.7 * size, zz = boss.quad ? 2.4 * size : 1.5 * size
+    const charged = !!foe && b && b.st != 'wind' && !blast && s.charge >= 4
+    orb.visible = blast ? b.t < b.dur * 0.5 : charged || (atk == 'orb' && b.st == 'wind' && q < 1)
+    if (blast) { const r = ease((b.t / b.dur - 0.12) / 0.36); orb.position.set(0, mix(3, from * 0.75, r), mix(-s.d, -boss.d + 1.5, r)); orb.scale.setScalar(1.4 + r * 2) }
+    else if (charged) { orb.position.set(hero.root.position.x, hero.root.position.y + 2.7 + sin(clock * 3) * 0.1, hero.root.position.z); orb.scale.setScalar(1.2) } // big one ready!
+    else if (orb.visible) { orb.position.set((1 - q) * 1.5 * size, mix(from, 0.8, q) + sin(PI * q) * 1.2, mix(-boss.d + zz, -s.d + 1, q)); orb.scale.setScalar(ease(b.t / 0.8) * 1.5) }
   } else wave.visible = gust.visible = orb.visible = false
   friends.forEach((f, i) => {
     if (m == 'end') { f.home.set((i - 2) * 2.7 + (i > 1 ? 0.7 : -0.7), 0, -s.d + 1.6 - abs(i - 2) * 0.9); if (i == 2) f.home.set(-2.7, 0, -s.d - 2.4) }
-    const turn = b?.st == 'hit' && s.total - s.hp - 1 == i ? sin(PI * clamp((b.t - 0.5) / 1.1)) : 0
+    const turn = b?.st == 'hit' && (s.hits - 1) % 5 == i ? sin(PI * clamp(b.t / b.dur)) : 0
     actCreature(f, dt, 0.55, null, 0); f.root.rotation.y = m == 'end' ? 0 : PI
     f.root.position.lerp(v3.copy(f.home), 1 - exp(-2 * dt)); f.root.position.y = abs(sin(clock * 2.4 + i)) * 0.25 + turn * 1.6; if (turn) f.root.position.z = f.home.z - turn * 5
   })
   s.enc.forEach((q, i) => {
-    if (q.type == 'chest') level.chest(i, i < s.i ? 1 : i == s.i && m == 'open' ? clamp(s.t / 2.6) : 0)
-    if (q.type == 'door') level.door(i < s.i ? 1 : i == s.i && m == 'open' ? ease(s.t / 2.5) : 0)
+    if (q.type == 'chest') level.chest(i, i < s.i ? 1 : i == s.i && m == 'open' ? clamp(s.t / OPEN.chest) : 0)
+    if (q.type == 'door') level.door(i < s.i ? 1 : i == s.i && m == 'open' ? ease(s.t / 1.5) : 0)
   })
-  if (m == 'open' && e.type == 'chest' && s.t > 0.9 && !e.pop) { e.pop = 1; burst(v3.set(0, 0.8, -e.d), 24, 2.4) }
+  if (m == 'open' && e.type == 'chest' && s.t > 0.4 && !e.pop) { e.pop = 1; burst(v3.set(0, 0.8, -e.d), 24, 2.4) }
   level.camp(m == 'camp' ? ease(s.t / 1.5) : m == 'go' || m == 'title' ? 1 : 0); level.update(clock)
 }
-function actRing() {
-  const b = s.beat, w = s.mode == 'beat' && b.st == 'wind', done = s.mode == 'beat' && b.st == 'hit' && b.t < 0.5, tap = s.mode == 'wait' || (s.mode == 'beat' && b.st == 'rest' && s.idle >= 25)
-  const ripe = game.ripe(); if (ripe && !wasRipe) sfx.ripe(); wasRipe = ripe
-  target.visible = closing.visible = w || done || tap
-  halo.material.opacity += ((ripe ? 0.55 : done ? 0.35 : tap ? 0.25 : 0) - halo.material.opacity) * 0.12
-  if (!target.visible) return
-  const p = v3.copy(hero.root.position); if (!done) p.y = 0; p.y += 0.85
-  const big = w ? 1 + 2.4 * max(0, 1 - b.t / WIND) : done ? 1 + b.t * 2.5 : 1 + 0.12 * sin(clock * 2.5)
-  for (const r of [target, closing, halo]) { r.position.copy(p); r.quaternion.copy(cam.quaternion) }
-  closing.scale.setScalar(big); const c = ripe || done || tap ? GOLDEN : WHITE
-  target.material.color.copy(c); closing.material.color.copy(c)
-  target.material.opacity = done ? 0 : w ? 0.55 * clamp(b.t * 2) + (ripe ? 0.4 : 0) : 0.5; closing.material.opacity = done ? 1 - b.t * 2 : w ? 0.9 * clamp(b.t * 2) : 0.6
+function actHint() { // after a few quiet seconds, a soft glow says "your turn"
+  const waiting = s.mode == 'wait' || (s.mode == 'beat' && s.beat.st == 'ready' && s.idle > 2)
+  halo.material.opacity += ((waiting ? 0.3 + 0.12 * sin(clock * 2.5) : 0) - halo.material.opacity) * 0.1
+  halo.position.copy(hero.root.position); halo.position.y += 0.85
 }
 
 // ---------- camera: big slow moves only ----------
 function camera(dt, k = 1) {
-  const m = s.mode, foe = game.foe(), z = -s.d, e = s.enc[s.i]; let q = 1.8
+  const m = s.mode, foe = game.foe(), z = -s.d, e = s.enc[s.i]; let q = 3
   if (map) { camAt.set(sin(clock * 0.12) * 2.5 * CALM, 15, 19); camTo.set(0, 0, 0.5) }
   else if (level && (m == 'go' || (loading && k))) { } // hold still while fading out
   else if (m == 'title') { const a = sin(clock * 0.1) * 0.35 * CALM; camAt.set(1.5 + sin(a) * 7, 1.7, 7); camTo.set(-0.3, 2.7, -6) }
@@ -210,7 +200,7 @@ function camera(dt, k = 1) {
   else if (m == 'end') { const a = s.t * 0.13 * CALM - PI; camAt.set(sin(a) * 11, 3.6 + sin(s.t * 0.1) * 1.2, z + cos(a) * 11); camTo.set(0, 2, z); q = 1.4 }
   else if (foe && (m == 'intro' || m == 'phase' || m == 'win')) { // sweep all the way around
     const mini = e.type == 'mini', D = STOP[e.type], big = foe.hits.length > 1 ? 1 + s.phase * 0.18 : 0.7
-    if (m == 'win') { const a = 0.3 - ease(s.t / 9) * 2.5, w = ease(s.t / 3); camAt.set(sin(a) * mix(13, 7, w), 3, z - 1 + cos(a) * mix(13, 7, w)); camTo.set(0.8, mix(3, 1.4, w), z - mix(D * 0.6, 1.2, w)); q = 1.3 }
+    if (m == 'win') { const a = 0.3 - ease(s.t / 6) * 2.5, w = ease(s.t / 1.8); camAt.set(sin(a) * mix(13, 7, w), 3, z - 1 + cos(a) * mix(13, 7, w)); camTo.set(0.8, mix(3, 1.4, w), z - mix(D * 0.6, 1.2, w)); q = 1.3 }
     else { const len = m == 'intro' ? INTRO : PHASE, p = ease(s.t / (len - 0.8)), turn = m == 'intro' ? PI * 0.8 : 2 * PI, a = 0.25 + turn * (1 - p) * CALM, R = mix(mini ? 8 : 12, D + 7.5, p); camAt.set(sin(a) * R, mix(1.6, 3.6, p) + sin(PI * p) * 3 * big, -boss.d + cos(a) * R); camTo.set(0, mix(4.4 * big * (mini ? 0.9 : 1.2), mini ? 1.9 : 3.8, p), -boss.d + p * D * 0.35); q = 3 }
   } else if (foe) { const a = 0.32 + sin(clock * 0.22) * 0.28 * CALM, mini = e.type == 'mini'; const R = mini ? 7.6 : 9.6; camAt.set(sin(a) * R, 3, z + cos(a) * R); camTo.set(0, mini ? 1.5 : 2.9 + s.phase * 0.45, z - STOP[e.type] * 0.6) }
   else { camAt.set(3 + sin(clock * 0.15) * 1.2 * CALM, 2.7, z + 6.4); camTo.set(0, 1.35, z - 3.5) }
@@ -223,11 +213,11 @@ function hud(dt) {
   if (bannerT > 0 && (bannerT -= dt) <= 0) show('banner', false)
   const m = s.mode, foe = game.foe(), e = s.enc[s.i]; show('title', m == 'title' && !loading)
   sub(loading ? '' : m == 'title' ? 'PRESS' : m == 'map' && map ? REGIONS[s.sel].name : '')
-  const fight = foe && (m == 'beat' || (m == 'intro' && s.t > 3.5) || (m == 'phase' && s.t > 5)); show('boss', fight, undefined)
+  const fight = foe && (m == 'beat' || (m == 'intro' && s.t > 2.5) || (m == 'phase' && s.t > 3.5)); show('boss', fight, undefined)
   if (fight) { if (el('name').textContent != foe.name) el('name').textContent = foe.name; const w = s.hp / s.total * 100 + '%'; if (el('fill').style.width != w) el('fill').style.width = w }
   const cue = (at, text) => { if (s.t >= at && s.t - dt < at) banner(text, 3) }
-  if (m == 'intro') cue(1.2, foe.name)
-  if (m == 'win') { cue(1, e.type == 'mini' ? 'NEW FRIEND' : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(5.5, REGIONS[s.region].gear); if (s.t > 5.5 && s.t - dt <= 5.5) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
+  if (m == 'intro') cue(0.6, foe.name)
+  if (m == 'win') { cue(0.6, e.type == 'mini' ? 'NEW FRIEND' : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(4.2, REGIONS[s.region].gear); if (s.t > 4.2 && s.t - dt <= 4.2) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
   if (m == 'end') cue(2, 'LITTLE EMBER')
 }
 
@@ -250,7 +240,7 @@ function tick(dt) {
   for (const e of game.ev.splice(0)) on(e)
   if (map) map.update(clock, s.prog, game.open())
   if (level) { actHero(dt); actLevel(dt) }
-  if (map || s.mode == 'go') { target.visible = closing.visible = wave.visible = gust.visible = orb.visible = false; halo.material.opacity = 0 } else actRing()
+  if (map || s.mode == 'go') { wave.visible = gust.visible = orb.visible = false; halo.material.opacity = 0 } else actHint()
   camera(dt); sky.update(cam, clock); drift(dt); hud(dt); song(dt)
   const z = map ? 0 : -s.d - 4; sun.target.position.set(0, 0, z); sun.position.set(-14, 24, z + 14)
   gl.render(scene, cam)
@@ -266,10 +256,15 @@ document.addEventListener('visibilitychange', () => sleep(document.hidden))
 let ratio = min(devicePixelRatio || 1, 1.75)
 function size() { const w = innerWidth, h = innerHeight; gl.setPixelRatio(ratio); gl.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 72 : 50; cam.updateProjectionMatrix() }
 addEventListener('resize', size); size(); loadTitle(); el('veil').style.opacity = 0
-let prev = performance.now(), slow = 0
+let prev = performance.now(), frames = 0, spent = 0, before = 0, settled = false
 gl.setAnimationLoop(now => {
   const real = (now - prev) / 1000; prev = now
-  slow = real > 0.04 && real < 0.2 ? slow + 1 : max(0, slow - 1); if (slow > 90 && ratio > 0.8) { ratio = max(0.75, ratio * 0.75); slow = 0; size() } // struggling device: draw fewer pixels
+  // struggling device: draw fewer pixels, but go back if that made no difference
+  if (!settled && real < 0.25 && ++frames > 0 && (spent += real) > 1.5) {
+    const avg = spent / frames; frames = spent = 0
+    if (before && avg > before * 0.92) { ratio = min(ratio / 0.7, 1.75); settled = true; size() }
+    else if (avg > 0.021 && ratio > 0.7) { before = avg; ratio *= 0.7; size() } else before = 0
+  }
   tick(min(0.05, max(0, real)))
 })
 window.ember = { game, tick, cam, scene, gl }
