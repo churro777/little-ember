@@ -86,7 +86,7 @@ let buds = [], heroSize = 1, trail = 0
 // ---------- levels ----------
 let level = null, map = null, foes = [], friends = [], boss = null, clock = 0, walked = 0, hop = 0, bannerT = 0, bossScale = 1
 const KINDS = REGIONS.slice(0, LAST).map(r => r.boss.kind)
-const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.75, dragon: 1.6, lion: 1.8, king: 1.75 }
+const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.65, dragon: 1.6, lion: 1.8, king: 1.75 }
 const look = new T.Vector3(), camAt = new T.Vector3(), camTo = new T.Vector3(), v3 = new T.Vector3()
 function clear() {
   for (const f of [...foes, ...friends, ...buds, ...(boss?.pals || []), boss]) if (f) { scene.remove(f.root); f.skins?.forEach(m => m.dispose()) }

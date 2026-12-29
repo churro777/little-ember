@@ -120,6 +120,7 @@ function quad(o) { // about 3 tall
 function skin(...looks) { const m = new T.MeshStandardMaterial({ flatShading: true, roughness: 0.8, side: T.DoubleSide }); m.userData.looks = looks.map(([c, g = 0]) => [new T.Color(c), g]); return m }
 export function form(p, v) { // v: 0 round one, 1 round two, 2 round three; in between is mid-change
   for (const m of p.skins || []) { const L = m.userData.looks, i = Math.min(Math.floor(v), L.length - 1), a = L[i], b = L[Math.min(i + 1, L.length - 1)], f = v - Math.floor(v); m.color.copy(a[0]).lerp(b[0], f); m.emissive.copy(m.color); m.emissiveIntensity = a[1] + (b[1] - a[1]) * f }
+  p.morph?.(v)
 }
 // things that circle a boss in its last round
 function circling(p, y, r, n, make) { const o = p.orbit = later(p, 1, group(p.body, 0, y, 0)); for (let i = 0; i < n; i++) { const a = i / n * 6.283, g = group(o, Math.sin(a) * r, Math.sin(i * 2.1) * 0.3, Math.cos(a) * r); g.rotation.y = a; make(g, i) } }
@@ -149,9 +150,35 @@ const MAKE = {
   },
   wolf() { const m = skin(['#6f86b8'], ['#27357e', 0.15], ['#9db9ff', 0.3]), m2 = skin(['#c9d8f5'], ['#6fc4ff', 0.9], ['#ffffff', 0.55]), p = quad({ m, m2, ears: 1, eye: '#e8f4ff' }); p.skins = [m, m2]; p.entry = 'comet'; circling(p, 2.1, 2.7, 6, (g, i) => add(g, 'ball', shine('#eaf2ff', 0.9), [0, 0, 0], 0.16 + 0.07 * i)); for (let i = 0; i < 3; i++) add(p.tail, 'ball', i == 2 ? m2 : m, [0, i * 0.25, -i * 0.5 - 0.3], [0.32, 0.32, 0.5]); for (let i = 0; i < 7; i++) add(p.body, 'cone', m2, [Math.sin(i - 3) * 0.75, 2.4 + Math.cos(i - 3) * 0.45, 0.8], [0.25, 0.8, 0.25], [-0.8, 0, -(i - 3) * 0.35])
     const moon = later(p, 0, group(p.body, 0, 4, -0.8)); for (let i = 0; i < 9; i++) { const a = -2.3 + i * 0.575; add(moon, 'ball', shine('#dfeaff', 1.2), [Math.sin(a) * 1.4, -Math.cos(a) * 1.4, 0], 0.13 + 0.16 * Math.cos(a / 1.6)) } for (const k of [-1, 1]) { const w = later(p, 1, wing(p.body, k, shine('#a8c4ff', 0.6), '#ffffff', 1.3)); w.position.set(k * 0.5, 2.5, -0.2); p.wings.push(w) } return p },
-  stag() { const m = skin(['#a8643a'], ['#8a2616', 0.12], ['#f0bb45', 0.3]), m2 = skin(['#ecd3a8'], ['#ff8a2c', 0.9], ['#fff3c4', 0.7]), p = quad({ m, m2, ears: 0, paw: mat('#4a3322') }), horn = gold(); p.skins = [m, m2]; p.entry = 'bloom'; circling(p, 2, 2.6, 10, (g, i) => add(g, 'ball', shine(i % 2 ? '#ffd166' : '#ff8a3c', 0.7), [0, 0, 0], [0.3, 0.08, 0.18], [0.4, 0, 0.5])); add(p.tail, 'ball', m2, [0, 0, -0.1], 0.28)
-    const antler = (to, k, s, hm) => { const a = group(to, k * 0.3, 0.45); for (const [x, y, r, l] of [[0.3, 0.45, 0.6, 1.1], [0.8, 1.05, 0.9, 0.9], [0.55, 1.35, 0.1, 0.9], [1.15, 1.55, 0.3, 0.8], [0.25, 0.95, -0.2, 0.6]]) add(a, 'pole', hm, [k * x * s, y * s, 0], [0.09 * s, l * s, 0.09 * s], [0, 0, -k * r]); return a }
-    for (const k of [-1, 1]) { antler(p.head, k, 1, horn); const big = later(p, 0, antler(p.head, k, 1.7, shine('#ffcf70', 0.9))); big.position.z = -0.25 } const lv = later(p, 1, group(p.body, 0, 2.7, -0.3)); for (let i = 0; i < 16; i++) add(lv, 'ball', shine(i % 3 ? '#f08a3c' : '#ffd166', 0.6), [Math.sin(i * 2.4) * 0.8, Math.cos(i * 1.7) * 0.25, (i / 8 - 1) * 1.3], [0.34, 0.24, 0.34]); return p },
+  stag() { // a stag, then a beast of embers, then a walking golden tree
+    const m = skin(['#a8643a'], ['#3a2622', 0.1], ['#b98a45', 0.15]), m2 = skin(['#ecd3a8'], ['#ff7a22', 0.95], ['#ffe9a0', 0.7]), hoof = skin(['#4a3322'], ['#ff9a2e', 0.9], ['#7a5230'])
+    const p = quad({ m, m2, ears: 1, paw: hoof }), b = p.body, h = p.head, horn = gold(), coal = mat('#2f2220'), bark = mat('#7a5230'), fire = [shine('#ff6a1f', 0.9), shine('#ffb52e', 1), shine('#ffe07a', 1)], leaf = [shine('#f3b13c', 0.4), shine('#ffd166', 0.5), shine('#e88a2e', 0.35)]
+    p.skins = [m, m2, hoof]; p.entry = 'bloom'; add(p.tail, 'ball', m2, [0, 0, -0.1], 0.28)
+    // branches: [x, y, lean, length]; tip(group, x, y, i) dresses the end of each
+    const antler = (to, k, s, hm, rows, tip) => { const a = group(to, k * 0.3, 0.4); rows.forEach(([x, y, r, l], i) => { add(a, 'pole', hm, [k * x * s, y * s, 0], [0.09 * s, l * s, 0.09 * s], [0, 0, -k * r]); tip?.(a, k * (x + Math.sin(r) * l / 2) * s, (y + Math.cos(r) * l / 2) * s, i) }); return a }
+    const first = [[0.3, 0.45, 0.6, 1.1], [0.8, 1.05, 0.9, 0.9], [0.55, 1.35, 0.1, 0.9], [1.15, 1.55, 0.3, 0.8], [0.25, 0.95, -0.2, 0.6]], wide = [[0.45, 0.3, 1, 1.2], [1.3, 0.72, 1.15, 0.95], [0.72, 0.8, 0.1, 0.75], [1.3, 1.1, 0.15, 0.75], [1.95, 1.1, 0.75, 0.7]]
+    const small = [-1, 1].map(k => antler(h, k, 1, horn, first))
+    // round two: burning antlers, a mane and tail of flame, fire round the hooves
+    const flames = [], blaze = to => { const g = group(later(p, 0, group(to))); flames.push(g); return g }
+    const flame = (to, x, y, z, s, i, turn = [0, 0, 0]) => { add(to, 'cone', fire[i % 2], [x, y, z], [0.24 * s, 1.1 * s, 0.24 * s], turn); add(to, 'ball', fire[i % 2], [x, y - 0.5 * s, z], 0.25 * s) }
+    const top = blaze(h); for (const k of [-1, 1]) antler(top, k, 1.1, coal, wide, (a, x, y, i) => { if (i) flame(a, x, y + 0.3, 0, 0.75, i) })
+    const mane = blaze(b); for (let i = 0; i < 11; i++) { const a = (i - 5) * 0.42; add(mane, 'cone', fire[i % 2], [Math.sin(a) * 1.15, 2.15 + Math.cos(a) * 1.05, 0.45], [0.3, i % 2 ? 1.1 : 1.5, 0.3], [0, 0, -a]) } for (let i = 0; i < 4; i++) add(mane, 'cone', fire[i % 2], [0, 2.75 - i * 0.05, 0.1 - i * 0.42], [0.26, 1.2, 0.26], [-0.6, 0, 0])
+    const tail = blaze(p.tail); for (let i = 0; i < 5; i++) flame(tail, Math.sin(i * 1.3) * 0.2, 0.15 + i * 0.25, -0.35 - i * 0.3, 1.2 - i * 0.14, i, [-0.9, 0, 0])
+    for (const l of p.legs) { const g = blaze(l); for (const k of [-1, 1]) flame(g, k * 0.24, -0.95, -0.1, 0.55, 1, [-0.4, 0, -k * 0.4]) }
+    // round three: the antlers are two great trees with a golden ring between them, leaves for a mane, roots for feet
+    const tree = later(p, 1, group(h)); for (const k of [-1, 1]) antler(tree, k, 0.95, bark, wide, (a, x, y, i) => { if (i > 1) { add(a, 'ball', leaf[i % 3], [x, y, 0], [0.6, 0.42, 0.55]); add(a, 'ball', leaf[(i + 1) % 3], [x + k * 0.3, y + 0.2, -0.25], 0.36) } })
+    add(tree, 'hoop', shine('#ffe89a', 1.1), [0, 1.2, -0.2], 0.48); const sun = glow('#ffd76a', 2.8, 0.5); sun.position.set(0, 1.2, -0.2); tree.add(sun)
+    const ruff = later(p, 1, group(b, 0, 2.3, 0.85)); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; add(ruff, 'ball', leaf[i % 3], [Math.sin(a) * 0.9, Math.cos(a) * 0.85, -0.25 + (i % 2) * 0.25], [0.42, 0.42, 0.34]) }
+    const cloak = later(p, 1, group(b, 0, 2.35, -0.3)); for (let i = 0; i < 15; i++) { const k = i % 3 - 1, z = (i / 3 | 0) * -0.45; add(cloak, 'ball', leaf[(i * 2 + (i / 3 | 0)) % 3], [k * 0.7, 0.25 - Math.abs(k) * 0.35, z], [0.45, 0.3, 0.42]) }
+    const train = later(p, 1, group(p.tail)); for (let i = 0; i < 6; i++) add(train, 'ball', leaf[i % 3], [Math.sin(i) * 0.2, 0.1 - i * 0.2, -0.2 - i * 0.35], 0.5 - i * 0.045)
+    for (const l of p.legs) { const r = later(p, 1, group(l, 0, -1.4, 0.1)); for (let i = 0; i < 5; i++) { const a = i * 1.257; add(r, 'cone', bark, [Math.sin(a) * 0.32, 0.05, Math.cos(a) * 0.32], [0.13, 0.65, 0.13], [1.25 * Math.cos(a), 0, -1.25 * Math.sin(a)]) } }
+    circling(p, 2, 2.9, 10, (g, i) => add(g, 'ball', leaf[i % 3], [0, 0, 0], [0.3, 0.08, 0.18], [0.4, 0, 0.5]))
+    const leaves = [tree, ruff, cloak, train]; for (const g of [...flames, ruff, cloak, train]) g.traverse(o => { o.castShadow = false }) // cheaper to draw
+    p.morph = v => { // the old antlers give way to the burning ones, then the fire goes out as the leaves come in
+      small.forEach(a => { a.visible = v < 1; a.scale.setScalar(Math.max(0.001, 1 - v)) }); flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }); leaves.forEach(g => { g.visible = v > 1 })
+    }
+    return p
+  },
   dragon() {
     const m = skin(['#5f9fd0'], ['#2347a8', 0.15], ['#74cdf0', 0.25]), dk = skin(['#3f78ab'], ['#1a2f78', 0.1], ['#2f86c4', 0.25]), belly = skin(['#e4f4fb'], ['#5fe0ff', 0.9], ['#ffffff', 0.6]), ice = shine('#b8efff', 0.7), p = base(), b = p.body; p.quad = true
     add(b, 'ball', m, [0, 1.8, -0.2], [0.95, 0.95, 1.5]); for (let i = 0; i < 5; i++) add(b, 'ball', belly, [0, 1.25 + i * 0.32, 0.72 + Math.sin(i * 0.7) * 0.32], [0.62 - i * 0.05, 0.24, 0.42])
