@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { newGame, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, STOP } from './sim.js'
+import { newGame, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP } from './sim.js'
 import { knight, armorPiece, weapon, form, flower, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { audio, music, sfx, sleep } from './sound.js'
@@ -98,7 +98,7 @@ function loadLevel() {
   clear(); level = buildLevel(s.region, s.enc); scene.add(level.group)
   s.enc.forEach((e, i) => {
     if (e.type == 'foe') { const f = puff(s.region, e.look); f.i = i; f.look = e.look; f.root.position.set(0, 0, -e.d); scene.add(f.root); foes.push(f) }
-    if (e.type == 'mini' || e.type == 'boss') { const pals = e.pals.map(q => { const f = q.wild ? creature('wild', q.wild) : puff(s.region, q.minion); f.wild = q.wild; f.size = q.wild ? q.wild.size * 0.8 : 0.75 + q.minion.size * 0.25; scene.add(f.root); return f }), who = e.wild || REGIONS[s.region][e.type]; boss = creature(who.kind, who.look); boss.kind = who.kind; boss.pals = pals; boss.left = pals.length; boss.d = e.d; boss.big = who.look?.size || SIZE[boss.kind]; boss.root.position.set(0, 0, -e.d); boss.root.scale.setScalar(boss.big); scene.add(boss.root) }
+    if (e.type == 'mini' || e.type == 'boss') { const pals = e.pals.map(q => { const f = q.wild ? creature('wild', q.wild) : puff(s.region, q.minion, 1); f.wild = q.wild; f.size = q.wild ? q.wild.size * 0.8 : 0.75 + q.minion.size * 0.25; scene.add(f.root); return f }), who = e.wild || REGIONS[s.region][e.type]; boss = creature(who.kind, who.look); boss.kind = who.kind; boss.pals = pals; boss.left = pals.length; boss.d = e.d; boss.big = who.look?.size || SIZE[boss.kind]; boss.root.position.set(0, 0, -e.d); boss.root.scale.setScalar(boss.big); scene.add(boss.root) }
   })
   motes.material.color.set(MOTE[s.region]); sky.look(s.region, 0); sky.tree(game.embers() / 5, s.region == LAST)
   wear(); hero.root.visible = true; bossScale = 1; snap()
@@ -121,6 +121,7 @@ function on(e) {
   else if (e.type == 'save') store()
   else if (e.type == 'tick') { if (map) map.select(e.i); sfx.tick(e.i) }
   else if (e.type == 'hop') { hop = 0.45; sfx.hop() }
+  else if (e.type == 'ouch') { sfx.ouch(e.big); if (e.big) hurt = 0.7; burst(v3.copy(hero.root.position).setY(1.2), e.big ? 18 : 6, e.big ? 3 : 2) }
   else if (e.type == 'wind') sfx.wind()
   else if (e.type == 'hit') sfx.hit(e.n, e.foe, e.blast)
   else if (e.type == 'open') sfx.open()
@@ -157,6 +158,7 @@ function actCreature(p, dt, size, beat, dist) { // beat: null while just standin
   p.legs.forEach((l, i) => { l.rotation.x = a == 'charge' && arm ? sin(t * 7 + i * PI) * 0.18 * arm : l.rotation.x * 0.9 })
   p.root.scale.setScalar(size); return fwd
 }
+let hurt = 0 // seconds left of being knocked back
 function actHero(dt) {
   const h = hero, r = h.root, b = s.beat, m = s.mode, e = s.enc[s.i], foe = game.foe()
   const walking = (m == 'walk' && !loading) || (e?.type == 'gap' && b?.st == 'hit'), sitting = m == 'camp' || m == 'go'
@@ -172,19 +174,20 @@ function actHero(dt) {
       if (foe && boss) { b.aim ??= b.pal ? boss.pals[max(0, b.pal - (boss.pals[0].wild ? 1 : 2))].root.position.x : boss.x || 0; side = arc * (b.pal ? 1 : 0.8) * b.aim } else if (e.type == 'foe') side = arc * e.x; fwd = foe ? arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2) - (b.pal && !boss.pals[0].wild ? 1.4 : 0)) : 0; armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
       if (b.move == 'leap') y = arc * (foe ? 2 : 1); else if (b.move == 'spin') { y = arc * 0.7; twist = ease(q / 0.7) * 2 * PI; armR = -1.5 } else { spin = -ease(q / 0.6) * 2 * PI; y = arc * 0.4 }
     }
-  } else if (b?.st == 'wind') { // dodges all by itself
+  } else if (b?.st == 'wind' && !b.lands) { // rolls clear all by itself
     const q = clamp((b.t - WIND + 0.4) / 0.75); if (b.atk == 'slam') y = sin(PI * q) * 1.6; else { side = sin(PI * q) * -2; spin = -ease(q) * 2 * PI }
   } else if (s.dash && m == 'walk') { spin = -ease(1 - s.dash / 0.45) * 2 * PI; hop = 0 }
   if (m == 'win' || m == 'end') { y += abs(sin(clock * 2.6)) * 0.22; armR = -2.8; if (s.t > 3 && e?.type == 'boss') turn = PI + 0.9 * sin(clock * 0.4) }
   if (m == 'open') armR = -1.3 * sin(PI * clamp(s.t))
   const oof = bump(); if (oof) { fwd -= oof * 0.45; y += oof * 0.3 } // a minion's bump: just a little wobble
-  r.position.set(side, y, -s.d - fwd); r.rotation.x = 0; r.rotation.y += (turn - r.rotation.y) * min(1, dt * 4)
+  hurt = max(0, hurt - dt); const thrown = sin(PI * (1 - hurt / 0.7)); if (hurt) { fwd -= thrown * 1.8; y += thrown * 0.7 }
+  r.position.set(side, y, -s.d - fwd); r.rotation.x = hurt ? thrown * 0.7 : 0; r.rotation.y += (turn - r.rotation.y) * min(1, dt * 4)
   h.body.rotation.y = twist; h.body.rotation.x = spin * -1; if (spin) { h.body.position.z = 0; const c = 0.75; h.body.position.y = c - c * cos(spin); h.body.position.z = c * sin(spin) } else h.body.position.z = 0
   lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', walking ? sin(walked) * 0.5 : 0, dt)
   h.cape.rotation.x = 0.16 + (walking ? 0.28 : 0) + sin(clock * 2.2) * 0.07; h.ember.position.y = 1.55 + sin(clock * 1.7) * 0.12; h.ember.position.x = 0.65 + sin(clock * 0.9) * 0.08
 }
 // Minions spot the knight, come running each in their own way, bump into them, and go flying when bonked.
-const bump = () => { const b = s.beat; return s.mode == 'beat' && b.st == 'ready' && s.enc[s.i].type == 'foe' && s.idle < 25 ? sin(PI * clamp((b.t % 2 - 0.7) / 0.5)) : 0 }
+const bump = () => { const b = s.beat; return s.mode == 'beat' && b.st == 'ready' && (s.enc[s.i].type == 'foe' || s.pals) && s.idle < 25 ? sin(PI * clamp((b.t % 2 - BUMP + 0.3) / 0.6)) : 0 }
 function launch(f, i) { f.fly = 0.001; f.way = i % 2 ? 1 : -1; burst(f.root.position, 12, 2.4) }
 function flyOff(f, dt, size) { // wheee
   const r = f.root; f.fly += dt; const q = f.fly / 0.9; r.visible = q < 1; if (!r.visible) return
@@ -200,9 +203,10 @@ function actPals(dt) {
     if (i < boss.left && f.fly && s.mode == 'phase') { f.fly = 0; r.rotation.x = 0 }
     if (i >= boss.left && !f.fly) launch(f, i)
     if (f.fly) return flyOff(f, dt, f.size)
+    f.grow.forEach((set, k) => set.forEach(o => { o.visible = s.phase > k })) // stronger every round
     r.visible = boss.root.visible; if (!r.visible) return
-    const t = clock + i * 1.3, slot = big ? (i % 2 ? 1 : -1) * 3.4 : (i - (n - 1) / 2) * (boss.big > 1.5 ? 1.45 : 1.25), fwd = actCreature(f, dt, f.size * max(0.001, back), here && b?.st == 'wind' ? { ...b, atk: big ? b.atk : 'charge' } : null, 4)
-    r.position.set(slot + sin(t * 1.2) * (big ? 0.5 : 0.2) + (boss.x || 0) * (big ? 0.4 : 0.15), abs(sin(t * (big ? 2.5 : 5))) * (big ? 0.15 : 0.4), -boss.d + (big ? 0.3 : boss.big > 1.5 ? 3.1 + (i % 2) * 0.8 : 2.1 + (i % 2) * 0.7) + fwd * (big ? 1 : 0.6)); f.face = Math.atan2(-r.position.x, 7)
+    const t = clock + i * 1.3, slot = big ? (i % 2 ? 1 : -1) * 3.4 : (i - (n - 1) / 2) * (boss.big > 1.5 ? 1.45 : 1.25), fwd = actCreature(f, dt, f.size * (big ? 1 : 1 + s.phase * 0.1) * max(0.001, back), here && b?.st == 'wind' ? { ...b, atk: big ? b.atk : 'charge' } : null, 4)
+    r.position.set(slot + sin(t * 1.2) * (big ? 0.5 : 0.2) + (boss.x || 0) * (big ? 0.4 : 0.15), abs(sin(t * (big ? 2.5 : 5))) * (big ? 0.15 : 0.4), -boss.d + (big ? 0.3 : boss.big > 1.5 ? 3.1 + (i % 2) * 0.8 : 2.1 + (i % 2) * 0.7) + fwd * (big ? 1 : 0.6)); if (here && i == boss.left - 1) { const leap = bump(), gap = -s.d - 1.3 - r.position.z; r.position.x *= 1 - leap * 0.8; r.position.y += leap * 0.7; r.position.z += gap * leap } f.face = Math.atan2(-r.position.x, 7)
   })
 }
 function actMinion(f, dt) {
@@ -340,6 +344,7 @@ function hud(dt) {
   if (bannerT > 0 && (bannerT -= dt) <= 0) show('banner', false)
   const m = s.mode, foe = game.foe(), e = s.enc[s.i]; show('title', m == 'title' && !loading)
   sub(loading ? '' : m == 'title' ? 'PRESS' : m == 'map' && map ? REGIONS[s.sel].name : '')
+  show('life', !loading && !!e && m in { walk: 1, beat: 1, wait: 1, open: 1, intro: 1, phase: 1, win: 1 }); el('blood').style.width = s.life * 100 + '%'
   const fight = foe && (m == 'beat' || (m == 'intro' && s.t > 2.5) || m == 'phase'); show('boss', fight, undefined)
   if (fight) { // one long bar for the whole fight; it never fills back up
     const rounds = foe.hits.length, name = rounds > 1 ? `${foe.names[s.phase]} · ${s.phase + 1} OF ${rounds}` : foe.name, all = foe.hits.reduce((a, b) => a + b), left = foe.hits.slice(s.phase + 1).reduce((a, b) => a + b, 0) + s.hp, w = left / all * 100 + '%'

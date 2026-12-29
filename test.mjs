@@ -1,6 +1,6 @@
 // Plays the whole quest without a screen: node test.mjs
 import assert from 'node:assert'
-import { newGame, wildBoss, REGIONS } from './sim.js'
+import { newGame, wildBoss, minion, REGIONS } from './sim.js'
 function play(every, quit) { // quit: reload from the save after every level
   let g = newGame(), next = 0, t = 0; const prizes = new Set(); const seen = new Set(), levels = []; let at = 0
   for (; t < 3 * 3600; t += 1 / 60) {
@@ -34,6 +34,14 @@ assert.equal(crowd([0, 0, 0, 0, 0])[1], 0); assert.equal(crowd([3, 3, 3, 3, 0])[
   const g = newGame({ prog: [3, 3, 0, 0, 0] }); g.start(2, 2); g.s.i = g.s.enc.length - 1; g.s.d = g.s.enc.at(-1).d - 9
   while (g.s.mode != 'beat' || g.s.beat.st != 'ready') g.step(1 / 60)
   const n = g.s.pals, hp = g.s.hp; assert.equal(n, 7); g.press(); assert.equal(g.s.pals, n - 3); assert.equal(g.s.hp, hp)
+}
+for (let r = 0; r < 6; r++) { // every region's minions stay in range, and hardly ever repeat
+  const all = Array.from({ length: 200 }, () => minion(r)); assert(all.every(m => m.kind >= 0 && m.kind < 12)); assert(new Set(all.map(m => [m.kind, m.eyes, m.hat, m.extra, m.surge, m.glory, m.color].join())).size > 150)
+}
+{ // baddies do land hits, only for show: the knight always has life left, and it comes back
+  const g = newGame(); g.start(0, 2); g.s.i = g.s.enc.length - 1; g.s.d = g.s.enc.at(-1).d - 9
+  let hits = 0, low = 1; for (let i = 0; i < 60 * 200; i++) { g.s.idle = 0; g.step(1 / 60); hits += g.ev.splice(0).filter(e => e.type == 'ouch').length; low = Math.min(low, g.s.life) }
+  assert(hits > 10); assert(low < 1 && low >= 0.2); g.s.idle = 99; for (let i = 0; i < 60 * 40; i++) { g.s.idle = 99; g.step(1 / 60) } assert.equal(g.s.life, 1)
 }
 // Broken saves must not break the game.
 assert.deepEqual(newGame({ prog: [9, 'x', null, -4] }).s.prog, [3, 0, 0, 0, 0])

@@ -9,7 +9,7 @@ export const ARMOR = ['BOOTS', 'CHESTPLATE', 'GLOVES', 'HELMET'], WEAPONS = ['SW
 export const AMBER = { type: 'SWORD', color: '#ffab40', name: 'AMBER' } // from the Great Stag
 // Powers: a giant knight, a buddy who fights too, super speed.
 export const PRIZES = ['giant', 'buddy', 'zoom'], POWER = 14
-export const INTRO = 4.5, PHASE = 5.6, WIN = { mini: 3, boss: 8 }, GO = 0.9
+export const INTRO = 4.5, PHASE = 5.6, BUMP = 0.6, WIN = { mini: 3, boss: 8 }, GO = 0.9
 export const STOP = { foe: 1.8, gap: 2.6, chest: 1.7, door: 4.5, mini: 5.5, boss: 7.5, camp: 1.9 }
 
 const mini = (name, kind, ...atk) => ({ name, kind, atk, hits: [8] })
@@ -35,7 +35,8 @@ export function wildBoss() { // over ten thousand different ones
   return { name: `${word} ${wings ? 'WINGED ' : ''}${beast ? animal : HATS[hat]}`, kind: 'wild', atk, hits: [6],
     look: { beast, animal, hat, wings, c, c2, rock: chance(0.4), wide: 0.8 + Math.random() * 0.55, size: 0.95 + Math.random() * 0.4, spots: rnd(3) * 3, accent: pick(COLORS)[1] } }
 }
-const minion = () => ({ size: 0.7 + Math.random() * 0.65, hat: rnd(7), move: rnd(6), color: chance(0.45) ? pick(COLORS)[1] : null }) // null keeps the region's colour
+// kind: one of the region's two families, or now and then a stranger from anywhere. null keeps the family's colour.
+export const minion = r => ({ kind: chance(0.15) ? rnd(12) : r + 6 * rnd(2), size: 0.7 + Math.random() * 0.65, wide: 0.82 + Math.random() * 0.4, tall: 0.8 + Math.random() * 0.45, eyes: pick([1, 2, 2, 2, 3]), glare: pick(['#fff6d8', '#fff6d8', '#ffe28a', '#bfefff', '#ffc9b0']), hat: rnd(3), extra: rnd(7), surge: rnd(4), glory: rnd(4), move: rnd(6), color: chance(0.45) ? pick(COLORS)[1] : null })
 
 // More embers, bigger crowds. won: how many embers the knight already has (0 to 5).
 function encounters(r, l, won) {
@@ -48,13 +49,13 @@ function encounters(r, l, won) {
   path.push(...(r == LAST || l == 2 ? ['door', 'boss'] : l == 1 ? ['mini', 'camp'] : ['camp']))
   const big = t => t == 'mini' || t == 'wild'
   // helpers standing beside a boss: wild bosses bring wild pals, the others hide behind a swarm of minions
-  const helpers = type => type == 'wild' ? Array.from({ length: Math.min(2, Math.ceil(won / 2)) }, () => ({ wild: wildBoss().look })) : type == 'mini' ? Array.from({ length: 3 + won }, () => ({ minion: minion() })) : type == 'boss' ? Array.from({ length: Math.min(9, 5 + won) }, () => ({ minion: minion() })) : []
+  const helpers = type => type == 'wild' ? Array.from({ length: Math.min(2, Math.ceil(won / 2)) }, () => ({ wild: wildBoss().look })) : type == 'mini' ? Array.from({ length: 3 + won }, () => ({ minion: minion(r) })) : type == 'boss' ? Array.from({ length: Math.min(9, 5 + won) }, () => ({ minion: minion(r) })) : []
   let d = 0, row = 0
   return path.map((type, i) => {
     // minions line up side by side, in wider and wider rows
     if (type == 'foe' && path[i - 1] == 'foe' && row < 2 + won) row++; else row = 1
     d += type == 'foe' && row > 1 ? 0.05 : type == 'boss' ? 30 : big(type) || big(path[i - 1]) ? 24 : type == 'foe' && path[i - 1] == 'foe' ? 3.6 + Math.random() * 2.4 : GAP + Math.random() * 3
-    const e = { type: type == 'wild' ? 'mini' : type, d, done: false, wild: type == 'wild' ? wildBoss() : null, pals: helpers(type), row, look: type == 'foe' ? minion() : null }
+    const e = { type: type == 'wild' ? 'mini' : type, d, done: false, wild: type == 'wild' ? wildBoss() : null, pals: helpers(type), row, look: type == 'foe' ? minion(r) : null }
     if (e.wild && e.pals.length) { e.wild.name += e.pals.length > 1 ? ' AND PALS' : ' AND PAL' }
     return e
   }).map((e, i, all) => { // where in its row each minion stands
@@ -65,7 +66,7 @@ function encounters(r, l, won) {
 
 export function newGame(save = {}) {
   const five = (a, top) => Array.from({ length: 5 }, (_, i) => Math.max(0, Math.min(top, Number(a?.[i]) || 0)))
-  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, pals: 0, hits: 0, turns: 0, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, idle: 0, cd: 0, sel: 0,
+  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, pals: 0, hits: 0, turns: 0, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, life: 1, idle: 0, cd: 0, sel: 0,
     prog: five(save.prog, 3), gear: five(save.gear, 1), gold: Math.max(0, Math.floor(Number(save.gold)) || 0), armor: Math.max(0, Math.min(8, Math.floor(Number(save.armor)) || 0)), weapon: WEAPONS.includes(save.weapon?.type) && /^#[0-9a-f]{6}$/.test(save.weapon.color) ? save.weapon : null }
   const ev = [], emit = (type, data) => ev.push({ type, ...data })
   const pay = (n, from) => { s.gold += n; emit('gold', { n, from }) } // gold is just for the joy of it
@@ -76,7 +77,9 @@ export function newGame(save = {}) {
   const open = () => embers() == 5 ? [LAST] : [0, 1, 2, 3, 4].filter(r => s.prog[r] < 3)
   // A mini boss uses both its moves. A big boss knows one in phase one, two in phase two and three in phase three.
   const move = b => b && b.atk[s.turns % (b.hits.length > 1 ? s.phase + 1 : b.atk.length)]
-  const beat = st => { if (st == 'wind') s.turns++; s.beat = { st, t: 0, atk: move(foe()) }; if (st == 'wind') emit('wind') }
+  const beat = st => { if (st == 'wind') s.turns++; s.beat = { st, t: 0, atk: move(foe()) }; if (st == 'wind') { s.beat.lands = s.turns % 2 == 0; emit('wind') } } // the knight rolls clear of every other attack
+  // Just for show: getting hit knocks the knight back and dips its bar, which never runs out and grows back.
+  const ouch = big => { s.life = Math.max(0.2, s.life - (big ? 0.18 : 0.06)); emit('ouch', { big }) }
   // Every press lands. No timing, no missing.
   function strike() {
     const e = s.enc[s.i], b = foe(); s.again = false; if (s.mode == 'walk') go('beat')
@@ -132,7 +135,7 @@ export function newGame(save = {}) {
     }
   }
   function step(dt) {
-    s.t += dt; s.idle += dt; s.cd = Math.max(0, s.cd - dt)
+    s.t += dt; s.idle += dt; s.life = Math.min(1, s.life + dt * 0.03); s.cd = Math.max(0, s.cd - dt)
     const e = s.enc[s.i]
     if (s.mode == 'walk' || s.mode == 'beat') { s.giant = Math.max(0, s.giant - dt); s.zoom = Math.max(0, s.zoom - dt) }
     if (s.mode == 'map') {
@@ -157,9 +160,11 @@ export function newGame(save = {}) {
         else { finish(); if (s.region == LAST) { go('end'); emit('end') } else { go('map'); emit('map') } }
       }
     } else if (s.mode == 'beat') {
-      const b = s.beat; b.t += dt
+      const b = s.beat, was = b.t; b.t += dt
+      if (b.st == 'wind' && b.lands && was < WIND && b.t >= WIND) ouch(true)
+      if (b.st == 'ready' && s.idle < IDLE && (e.type == 'foe' || s.pals) && was % 2 < BUMP && b.t % 2 >= BUMP) ouch(false) // minions get their bonks in too
       if (b.st == 'ready') { if (s.again) strike(); else if (foe() && b.t > 1.8 && s.idle < IDLE) beat('wind') } // bosses get bored waiting
-      else if (b.st == 'wind') { if (b.t > WIND + 0.4) beat('ready') } // the knight always dodges by itself
+      else if (b.st == 'wind') { if (b.t > WIND + 0.4) beat('ready') }
       else {
         const p = Math.min(1, b.t / b.dur)
         if (e.type == 'gap') s.d = b.from + (e.d + STOP.gap - b.from) * p

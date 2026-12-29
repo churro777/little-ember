@@ -228,16 +228,91 @@ export function flower() { // a huge bud that wraps a boss up; open: 0 shut, 1 w
   g.open = v => petals.forEach((h, i) => { h.rotation.x = -0.3 + v * (1.75 + (i % 2) * 0.2) }); return g
 }
 export function creature(kind, look) { const p = MAKE[kind](look); for (const set of p.grow) for (const o of set) o.scale.setScalar(0.001); form(p, 0); return p }
-const PUFF = ['#7fa35a', '#5fb0b8', '#d98a4a', '#e6f0f6', '#d9c3ee', '#6a6296']
-export function puff(r, look) { // little round baddie: any colour, size and hat
-  const p = base(), b = p.body, m = mat(look.color || PUFF[r]); add(b, 'ball', m, [0, 0.62, 0], [0.62, 0.58, 0.58]); p.head = group(b, 0, 0.75); eyes(p.head, 0.22, 0, 0.5, 0.14, '#fff6d8')
-  for (const k of [-1, 1]) { const l = group(b, k * 0.26, 0.2); add(l, 'ball', mat('#4c4038'), [0, -0.1, 0.08], [0.18, 0.12, 0.25]); p.legs.push(l) }
-  if (look.hat == 0) for (const k of [-1, 0, 1]) add(p.head, 'cone', '#c7d36a', [k * 0.15, 0.55, 0], [0.1, 0.45, 0.06], [0, 0, -k * 0.6])
-  if (look.hat == 1) add(p.head, 'dome', '#d7f3ee', [0, 0.2, 0], [0.55, 0.4, 0.55])
-  if (look.hat == 2) add(p.head, 'dome', '#c23f34', [0, 0.15, 0], [0.85, 0.55, 0.85])
-  if (look.hat == 3) add(p.head, 'cone', shine('#a9e4ff', 0.4), [0, 0.6, 0], [0.3, 0.7, 0.3])
-  if (look.hat == 4) for (const k of [-1, 1]) { const w = wing(b, k, '#ffffff', m, 0.4); w.position.set(k * 0.4, 0.6, -0.1); p.wings.push(w) }
-  if (look.hat == 5) for (const k of [-1, 1]) add(p.head, 'cone', gold(), [k * 0.3, 0.45, 0], [0.1, 0.4, 0.1], [0, 0, -k * 0.4])
-  p.root.traverse(o => { if (o.isMesh) o.castShadow = false }); b.children[0].castShadow = true // just the round body: cheap shadows for big crowds
+// Minions: every region has two families (r and r + 6) and the odd stranger; the rest is rolled fresh for each one.
+const PUFF = ['#8f9a80', '#e0785a', '#c94a38', '#4d6f9e', '#ffd36b', '#8d6fe0', '#b98258', '#7fb8e8', '#e0668a', '#8b93a6', '#7f9fe0', '#6b6480']
+const POWER = [['#ff6a1f', '#ffc04a'], ['#6fc4ff', '#e6f2ff'], ['#ff7a22', '#ffcf5a'], ['#7fe6ff', '#ffffff'], ['#ffb52e', '#fff0a8'], ['#b04dff', '#ff9af0']] // what lights them up in rounds two and three
+const KIND = [
+  (p, b, m, x) => { // pebble: a baby stone giant
+    add(b, 'rock', m, [0, 0.66, 0], [0.62, 0.62, 0.56]); for (const k of [-1, 1]) add(b, 'rock', m, [k * 0.72, 0.5, 0.1], [0.24, 0.32, 0.24])
+    add(p.head, 'rock', '#6f8a4e', [0, 0.42, -0.05], [0.5, 0.18, 0.45]); if (x) add(p.head, 'tube', '#6f8a4e', [0, 0.7, 0], [0.04, 0.4, 0.04]); if (x) for (const k of x == 1 ? [1] : [-1, 1]) add(p.head, 'ball', '#a9cf62', [k * 0.17, 0.9, 0], [0.2, 0.07, 0.12], [0, 0, k * 0.4])
+  },
+  (p, b, m, x) => { // crab
+    add(b, 'ball', m, [0, 0.55, 0], [0.8, 0.45, 0.55]); for (const k of [-1, 1]) {
+      add(b, 'ball', m, [k * 0.88, 0.72, 0.4], x == 1 && k > 0 ? 0.42 : 0.3); add(b, 'cone', m, [k * 0.8, 1.05, 0.5], [0.12, 0.42, 0.12], [0.3, 0, k * 0.35]); add(b, 'cone', m, [k * 1.05, 1.02, 0.5], [0.1, 0.36, 0.1], [0.3, 0, -k * 0.4])
+      add(p.head, 'tube', m, [k * 0.22, -0.1, 0.38], [0.06, 0.4, 0.06]); const l = group(b, k * 0.62, 0.35, -0.15); add(l, 'pole', m, [k * 0.18, -0.12, 0], [0.08, 0.5, 0.08], [0, 0, k * 0.8]); p.legs.push(l) }
+    if (x == 2) add(b, 'cone', '#f3e3c8', [0, 1.05, -0.2], [0.34, 0.6, 0.34], [-0.4, 0, 0]) // a shell on its back
+  },
+  (p, b, m, x) => { // toadstool
+    add(b, 'pole', '#f0dfc4', [0, 0.5, 0], [0.5, 0.95, 0.46]); add(p.head, 'dome', m, [0, 0.16, 0], [0.95, x == 1 ? 1.1 : 0.62, 0.95])
+    for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5; add(p.head, 'ball', '#fff4dd', [Math.sin(a) * 0.62, x == 1 ? 0.95 : 0.6, Math.cos(a) * 0.62], [0.15, 0.1, 0.15]) } if (x == 2) { add(b, 'pole', '#f0dfc4', [0.62, 0.22, 0.1], [0.14, 0.4, 0.14]); add(b, 'dome', m, [0.62, 0.38, 0.1], [0.32, 0.26, 0.32]) }
+  },
+  (p, b, m, x) => { // penguin
+    add(b, 'ball', m, [0, 0.72, 0], [0.56, 0.72, 0.52]); add(b, 'ball', '#f4fbff', [0, 0.6, 0.2], [0.42, 0.55, 0.38]); add(p.head, 'cone', '#f2a03d', [0, -0.14, 0.68], [0.11, 0.32, 0.09], [1.57, 0, 0])
+    for (const k of [-1, 1]) add(b, 'ball', m, [k * 0.58, 0.65, 0], [0.12, 0.42, 0.25], [0, 0, k * 0.45]); if (x == 1) add(p.head, 'hoop', '#c8553d', [0, -0.32, 0.05], [0.5, 0.48, 0.9], [1.57, 0, 0]); if (x == 2) for (const k of [-1, 0, 1]) add(p.head, 'cone', shine('#a9e4ff', 0.4), [k * 0.18, 0.75, 0], [0.09, 0.45, 0.09], [0, 0, -k * 0.4])
+  },
+  (p, b, m, x) => { // cloud with wings
+    const fluff = mat('#f6f2ff', 0.12); for (const [q, y, z, r] of [[0, 0.75, 0, 0.55], [-0.45, 0.6, 0, 0.38], [0.45, 0.6, 0, 0.38], [0, 0.55, -0.35, 0.4], [0.18, 1.1, -0.1, 0.32]]) add(b, 'ball', fluff, [q, y, z], r)
+    for (const k of [-1, 1]) { const w = wing(b, k, '#ffffff', m, 0.4); w.position.set(k * 0.5, 0.75, -0.15); p.wings.push(w) } if (x) for (const r of [0, 1.05, -1.05]) add(p.head, 'ball', m, [0, 0.85, 0], [0.07, 0.24, 0.07], [0, 0, r]); if (x == 2) add(p.head, 'hoop', m, [0, 0.62, 0], [0.32, 0.32, 0.32], [1.57, 0, 0])
+  },
+  (p, b, m, x) => { // little shadow knight
+    const robe = mat('#3d3860'); add(b, 'cone', robe, [0, 0.62, 0], [0.72, 1.35, 0.66]); add(p.head, 'ball', robe, [0, 0.05, 0.1], 0.44); add(p.head, 'dome', gold(), [0, 0.16, 0.08], [0.5, 0.45, 0.5]); add(p.head, 'cone', m, [0, 0.8, 0], [0.13, 0.5, 0.2], [-0.3, 0, 0])
+    if (x) { add(b, 'tube', '#6b4a30', [0.68, 0.75, 0.25], [0.045, 1.6, 0.045]); add(b, 'cone', gold(), [0.68, 1.7, 0.25], [0.13, 0.4, 0.06]) } if (x == 2) add(b, 'tube', m, [-0.55, 0.65, 0.35], [0.34, 0.09, 0.34], [1.57, 0, 0])
+  },
+  (p, b, m, x) => { // living jar
+    add(b, 'ball', m, [0, 0.62, 0], [0.64, 0.58, 0.6]); add(b, 'tube', m, [0, 1.12, 0], [0.4, 0.22, 0.4]); add(b, 'hoop', '#e8d3a8', [0, 1.22, 0], [0.42, 0.42, 0.8], [1.57, 0, 0]); add(b, 'hoop', '#e8d3a8', [0, 0.38, 0], [0.56, 0.54, 0.5], [1.57, 0, 0])
+    for (const k of [-1, 1]) add(b, 'rock', '#8f9a80', [k * 0.74, 0.55, 0.12], [0.18, 0.3, 0.18]); if (x) add(b, 'dome', x == 1 ? '#6f8a4e' : '#c8553d', [0, 1.24, 0], [0.38, 0.22, 0.38])
+  },
+  (p, b, m, x) => { // jellyfish spirit
+    const soft = shine(m.color.getStyle(), 0.45); add(b, 'dome', soft, [0, 0.75, 0], [0.72, 0.7, 0.72]); add(b, 'ball', soft, [0, 0.76, 0], [0.7, 0.16, 0.7])
+    for (let i = 0; i < 5; i++) { const a = i * 1.257, l = group(b, Math.sin(a) * 0.4, 0.7, Math.cos(a) * 0.4); add(l, 'pole', soft, [0, -0.35, 0], [0.07, 0.6 + (i % 2) * 0.2, 0.07]); p.legs.push(l) } if (x) b.add(Object.assign(glow('#cfe8ff', 1.8, 0.35), { name: 'light' })); b.position.y = 0.45
+  },
+  (p, b, m, x) => { // flower sprout
+    add(b, 'pole', '#6f9a55', [0, 0.4, 0], [0.22, 0.8, 0.22]); add(p.head, 'ball', '#ffe6a0', [0, 0.05, 0.12], [0.46, 0.46, 0.34]); const n = 6 + x * 2; for (let i = 0; i < n; i++) { const a = i / n * 6.283; add(p.head, 'ball', m, [Math.sin(a) * 0.6, 0.05 + Math.cos(a) * 0.6, 0], [0.24, 0.4, 0.1], [0, 0, -a]) }
+    for (const k of [-1, 1]) add(b, 'ball', '#86b562', [k * 0.4, 0.4, 0], [0.36, 0.08, 0.2], [0, 0, k * 0.5])
+  },
+  (p, b, m, x) => { // walking bell-house
+    add(b, 'box', m, [0, 0.8, 0], [0.95, 0.75, 0.85]); add(b, 'cone', '#f4fbff', [0, 1.45, 0], [0.85, 0.6, 0.8]); for (const k of [-1, 1]) for (const z of [-1, 1]) { const l = group(b, k * 0.33, 0.45, z * 0.28); add(l, 'pole', m, [0, -0.2, 0], [0.13, 0.45, 0.13]); p.legs.push(l) }
+    p.tail = group(b, 0, 0.45, 0); add(p.tail, 'cone', gold(), [0, -0.12, 0], [0.24, 0.35, 0.24]); if (x) add(b, 'box', '#6b4a30', [x == 1 ? 0.3 : -0.3, 1.5, 0], [0.2, 0.6, 0.2])
+  },
+  (p, b, m, x) => { // scholar with a great big stone head
+    add(b, 'cone', m, [0, 0.45, 0], [0.55, 0.95, 0.5]); add(p.head, 'rock', '#d9d3c4', [0, 0.1, 0], [0.62, 0.66, 0.56]); for (let i = 0; i < 5; i++) add(p.head, 'ball', x == 1 ? '#b0a894' : '#efe9da', [(i - 2) * 0.24, 0.6 - Math.abs(i - 2) * 0.1, 0.12], 0.19); add(p.head, 'cone', '#b0a894', [0, -0.08, 0.6], [0.09, 0.3, 0.1])
+    add(b, 'tube', '#6b4a30', [0.62, 0.65, 0.2], [0.045, 1.3, 0.045]); add(b, 'rock', shine('#6fc4ff', 1), [0.62, 1.4, 0.2], x == 2 ? 0.24 : 0.16)
+  },
+  (p, b, m, x) => { // imp with a round stone head
+    add(b, 'ball', m, [0, 0.42, 0], [0.4, 0.42, 0.36]); add(p.head, 'ball', m, [0, 0.1, 0], [0.62, 0.52, 0.52]); for (const k of [-1, 1]) { add(p.head, 'cone', m, [k * 0.72, 0.22, 0], [0.17, 0.55, 0.1], [0, 0, -k * 1.1]); add(b, 'ball', m, [k * 0.45, 0.42, 0.15], [0.13, 0.28, 0.13], [0, 0, k * 0.5]) }
+    p.tail = group(b, 0, 0.3, -0.3); add(p.tail, 'cone', m, [0, 0.1, -0.3], [0.09, 0.7, 0.09], [-1.1, 0, 0]); if (x) add(p.head, 'hoop', gold(), [0, 0.34, 0], [0.55, 0.46, 0.7], [1.57, 0, 0])
+  },
+]
+// per family: how high the head sits, how far out and apart the eyes are, where a hat goes, and whether it needs feet
+const FIT = [[0.85, 0.5, 0.22, 0.5, 1], [1.05, 0.4, 0.22, 0.18, 0], [0.55, 0.46, 0.22, 0.8, 1], [0.85, 0.44, 0.22, 0.55, 1], [0.85, 0.5, 0.22, 0.55, 0], [0.85, 0.5, 0.17, 0.55, 0], [0.7, 0.55, 0.22, 0.6, 1], [0.95, 0.62, 0.22, 0.5, 0], [1.05, 0.4, 0.17, 0.62, 1], [0.85, 0.42, 0.24, 0.85, 0], [1.05, 0.5, 0.24, 0.72, 0], [0.95, 0.46, 0.24, 0.55, 1]]
+const EXTRA = [ // worn on the head, whatever the family
+  () => {}, () => {},
+  h => { for (const k of [-1, 1]) add(h, 'cone', '#efe0c0', [k * 0.3, 0.08, 0], [0.09, 0.42, 0.09], [0, 0, -k * 0.5]) },
+  h => { add(h, 'dome', '#8b98a0', [0, -0.18, 0], [0.5, 0.42, 0.5]); add(h, 'cone', '#c8553d', [0, 0.35, 0], [0.09, 0.4, 0.16]) },
+  h => { add(h, 'cone', '#5f6fb8', [0, 0.25, 0], [0.4, 0.8, 0.4], [0, 0, 0.15]); add(h, 'tube', '#5f6fb8', [0, -0.08, 0], [0.62, 0.05, 0.62]) },
+  h => { add(h, 'tube', '#f0e6d0', [0, 0.05, 0], [0.09, 0.3, 0.09]); add(h, 'cone', shine('#ffb52e', 1), [0, 0.32, 0], [0.09, 0.28, 0.09]) },
+  h => { for (const k of [-1, 1]) add(h, 'ball', '#a9cf62', [k * 0.17, 0.2, 0], [0.2, 0.07, 0.12], [0, 0, k * 0.4]); add(h, 'tube', '#6f8a4e', [0, 0.05, 0], [0.04, 0.35, 0.04]) },
+]
+const blade = (to, x, y, z, c, lean = 0) => { const g = group(to, x, y, z); g.rotation.z = lean; add(g, 'box', shine(c, 0.9), [0, 0.2, 0], [0.1, 0.75, 0.05]); add(g, 'box', gold(), [0, -0.2, 0], [0.3, 0.07, 0.08]) }
+const SURGE = [ // round two: one of these
+  (g, c, c2) => { for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.62; add(g, 'cone', shine(i % 2 ? c2 : c, 0.9), [Math.sin(a) * 0.75, 0.8 + Math.cos(a) * 0.7, -0.3], [0.19, 0.85, 0.19], [0, 0, -a]) } },
+  (g, c, c2) => { for (const k of [-1, 1]) { add(g, 'cone', shine(c, 0.9), [k * 0.65, 1.25, -0.05], [0.17, 0.9, 0.17], [0, 0, -k * 0.6]); add(g, 'cone', shine(c2, 0.9), [k * 0.8, 0.75, -0.1], [0.14, 0.6, 0.14], [0, 0, -k * 1.2]) } },
+  (g, c, c2) => { for (const k of [-1, 0, 1]) add(g, 'ball', shine(k ? c : c2, 1), [k * 0.75, 1.45 - Math.abs(k) * 0.3, -0.1], 0.17) },
+  (g, c, c2) => { for (let i = 0; i < 4; i++) add(g, 'rock', shine(i % 2 ? c2 : c, 0.9), [(i - 1.5) * 0.42, 1.15 + (i % 2) * 0.25, -0.35], [0.16, 0.5, 0.16], [0, 0, (1.5 - i) * 0.3]) },
+]
+const GLORY = [ // round three: one of these as well
+  (g, c, c2, y) => { add(g, 'hoop', gold(), [0, y, 0], [0.36, 0.36, 0.8], [1.57, 0, 0]); for (let i = 0; i < 5; i++) add(g, 'cone', gold(), [Math.sin(i * 1.257) * 0.36, y + 0.2, Math.cos(i * 1.257) * 0.36], [0.09, 0.36, 0.09]) },
+  (g, c, c2, y) => { add(g, 'hoop', shine('#ffe89a', 1.1), [0, y, -0.4], 0.62) },
+  (g, c, c2) => { for (const k of [-1, 1]) for (let i = 0; i < 3; i++) add(g, 'cone', shine(i % 2 ? c : c2, 0.7), [k * (0.75 + i * 0.12), 1.2 - i * 0.3, -0.3], [0.15, 1.1 - i * 0.2, 0.05], [0, 0, -k * (0.8 + i * 0.35)]) },
+  (g, c, c2, y) => { for (const k of [-1, 0, 1]) blade(g, k * 0.6, y + 0.35 - Math.abs(k) * 0.25, -0.2, '#ffd76a', -k * 0.35) },
+]
+export function puff(r, look, swarm) { // swarm: stands with a boss, and powers up whenever it does
+  const p = base(), f = look.kind, [hy, ez, ex, top, feet] = FIT[f], b = group(p.body), m = mat(look.color || PUFF[f]); p.head = group(b, 0, hy)
+  KIND[f](p, b, m, look.hat % 3); b.scale.set(look.wide * (f == 1 ? 0.8 : 1), look.tall, f == 1 ? 0.9 : 1)
+  if (look.eyes == 2) eyes(p.head, ex, 0, ez, ex * 0.62, look.glare); else for (const [x, y, q] of look.eyes == 1 ? [[0, 0, 0.23]] : [[-0.26, -0.03, 0.12], [0, 0.12, 0.13], [0.26, -0.03, 0.12]]) { add(p.head, 'ball', shine(look.glare), [x, y, ez], [q, q * 1.1, q * 0.6]); add(p.head, 'ball', '#17202b', [x, y, ez + q * 0.45], [q * 0.45, q * 0.6, q * 0.3]) }
+  if (feet) for (const k of [-1, 1]) { const l = group(b, k * 0.26, 0.2); add(l, 'ball', f == 3 ? '#f2a03d' : '#4c4038', [0, -0.1, 0.08], [0.18, 0.12, 0.25]); p.legs.push(l) }
+  EXTRA[look.extra](group(p.head, 0, top))
+  if (swarm) { const [c, c2] = POWER[r]; SURGE[look.surge](later(p, 0, group(b)), c, c2); GLORY[look.glory](later(p, 1, group(b)), c, c2, hy + top + 0.25) }
+  p.root.traverse(o => { if (o.isMesh) o.castShadow = false }); b.children.find(o => o.isMesh).castShadow = true // just the body: cheap shadows for big crowds
   return p
 }

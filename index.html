@@ -14,6 +14,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:none}
 #banner{top:36%;font-size:clamp(24px,5.2vw,70px);letter-spacing:.14em;padding:.35em 0;background:linear-gradient(90deg,transparent,rgba(6,14,20,.6) 30%,rgba(6,14,20,.6) 70%,transparent)}
 #title{top:14%;font-size:clamp(38px,10vw,128px);letter-spacing:.12em}
 #sub{bottom:9%;font-size:clamp(18px,3vw,34px);letter-spacing:.2em}
+#life{top:4.4%;left:4%;right:auto;width:min(260px,24vw);height:10px;background:rgba(6,14,20,.6);border:1px solid #b9944a;border-radius:6px;overflow:hidden}
+#blood{height:100%;background:linear-gradient(90deg,#a8433a,#d9695a);transition:width .4s}
 #gold{top:3.5%;left:auto;right:4%;font-size:clamp(20px,3.4vw,38px);display:flex;align-items:center;gap:.35em}
 #gold i{width:.95em;height:.95em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff0b0,#ffc93c 45%,#b97a14);box-shadow:0 0 .4em rgba(255,190,70,.6)}
 #boss{top:4%;font-size:clamp(15px,2.4vw,28px);letter-spacing:.16em}
@@ -22,12 +24,13 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:none}
 #fill{height:100%;width:100%;background:linear-gradient(90deg,#b9742e,#ffd27a);transition:width .3s}
 </style>
 <!-- bump every v= when publishing, so browsers never mix old and new files -->
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./sim.js":"./sim.js?v=12","./models.js":"./models.js?v=12","./world.js":"./world.js?v=12","./sound.js":"./sound.js?v=12"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./sim.js":"./sim.js?v=13","./models.js":"./models.js?v=13","./world.js":"./world.js?v=13","./sound.js":"./sound.js?v=13"}}</script>
 </head><body>
 <canvas id="c" role="img" aria-label="A one-button 3D quest. Press any key or tap to swing, jump and explore."></canvas>
 <div id="shade"></div><div id="veil"></div>
 <div id="title" class="t">LITTLE EMBER</div><div id="banner" class="t" role="status"></div><div id="sub" class="t"></div>
 <div id="gold" class="t"><i></i><span id="count">0</span></div>
+<div id="life" class="t" aria-hidden="true"><div id="blood"></div></div>
 <div id="boss" class="t"><span id="name"></span><div id="bar"><div id="fill"></div><div id="notches"></div></div></div>
-<script type="module" src="main.js?v=12"></script>
+<script type="module" src="main.js?v=13"></script>
 </body></html>
