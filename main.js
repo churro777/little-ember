@@ -167,31 +167,39 @@ function actHero(dt) {
   h.legs.forEach((l, i) => { l.rotation.x = sitting ? -1.35 : walking ? sin(walked + i * PI) * 0.6 : l.rotation.x * 0.85 })
   h.body.position.y = sitting ? -0.24 : walking ? abs(sin(walked)) * 0.05 : sin(clock * 2) * 0.012
   if (b?.st == 'hit') {
-    const q = clamp(b.t / b.dur), arc = sin(PI * q)
+    const q = clamp(b.t / b.dur), arc = sin(PI * q), lunge = (a, R) => { side = arc * sin(a) * R; fwd = arc * cos(a) * R; turn = PI - a }
     if (e.type == 'gap') { y = arc * 2; armR = -2.5 * arc }
     else if (b.blast) { armR = -2.9 * (1 - ease((q - 0.25) / 0.2)) - 0.4; y = arc * 0.5; twist = ease(q / 0.5) * 2 * PI }
     else {
-      if (foe && boss) { b.aim ??= b.pal ? boss.pals[max(0, b.pal - (boss.pals[0].wild ? 1 : 2))].root.position.x : boss.x || 0; side = arc * (b.pal ? 1 : 0.8) * b.aim } else if (e.type == 'foe') side = arc * e.x; fwd = foe ? arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2) - (b.pal && !boss.pals[0].wild ? 1.4 : 0)) : 0; armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
+      if (b.pal && !boss.pals[0].wild) lunge(around(max(0, b.pal - 2), boss.pals.length), ring(boss.pals.length) - 0.4); else if (foe && boss) { b.aim ??= b.pal ? boss.pals[max(0, b.pal - (boss.pals[0].wild ? 1 : 2))].root.position.x : boss.x || 0; side = arc * (b.pal ? 1 : 0.8) * b.aim } else if (e.type == 'foe') lunge(around(e.row - 1, e.n), ring(e.n) - 1); if (foe && !(b.pal && !boss.pals[0].wild)) fwd = arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2)); armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
       if (b.move == 'leap') y = arc * (foe ? 2 : 1); else if (b.move == 'spin') { y = arc * 0.7; twist = ease(q / 0.7) * 2 * PI; armR = -1.5 } else { spin = -ease(q / 0.6) * 2 * PI; y = arc * 0.4 }
     }
   } else if (b?.st == 'wind' && !b.lands) { // rolls clear all by itself
     const q = clamp((b.t - WIND + 0.4) / 0.75); if (b.atk == 'slam') y = sin(PI * q) * 1.6; else { side = sin(PI * q) * -2; spin = -ease(q) * 2 * PI }
   } else if (s.dash && m == 'walk') { spin = -ease(1 - s.dash / 0.45) * 2 * PI; hop = 0 }
+  if (b?.st == 'ready' && (e.type == 'foe' || (s.pals && !boss.pals[0].wild))) turn = PI - (foe ? around(max(0, s.pals - 2), boss.pals.length) : around(e.row - 1, e.n)) // faces whoever is next
   if (m == 'win' || m == 'end') { y += abs(sin(clock * 2.6)) * 0.22; armR = -2.8; if (s.t > 3 && e?.type == 'boss') turn = PI + 0.9 * sin(clock * 0.4) }
   if (m == 'open') armR = -1.3 * sin(PI * clamp(s.t))
   const oof = bump(); if (oof) { fwd -= oof * 0.45; y += oof * 0.3 } // a minion's bump: just a little wobble
   hurt = max(0, hurt - dt); const thrown = sin(PI * (1 - hurt / 0.7)); if (hurt) { fwd -= thrown * 1.8; y += thrown * 0.7 }
-  r.position.set(side, y, -s.d - fwd); r.rotation.x = hurt ? thrown * 0.7 : 0; r.rotation.y += (turn - r.rotation.y) * min(1, dt * 4)
+  r.position.set(side, y, -s.d - fwd); r.rotation.x = hurt ? thrown * 0.7 : 0; r.rotation.y += (turn - r.rotation.y) * min(1, dt * (b?.st == 'hit' ? 16 : 6))
   h.body.rotation.y = twist; h.body.rotation.x = spin * -1; if (spin) { h.body.position.z = 0; const c = 0.75; h.body.position.y = c - c * cos(spin); h.body.position.z = c * sin(spin) } else h.body.position.z = 0
   lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', walking ? sin(walked) * 0.5 : 0, dt)
   h.cape.rotation.x = 0.16 + (walking ? 0.28 : 0) + sin(clock * 2.2) * 0.07; h.ember.position.y = 1.55 + sin(clock * 1.7) * 0.12; h.ember.position.x = 0.65 + sin(clock * 0.9) * 0.08
 }
 // Minions spot the knight, come running each in their own way, bump into them, and go flying when bonked.
 const bump = () => { const b = s.beat; return s.mode == 'beat' && b.st == 'ready' && (s.enc[s.i].type == 'foe' || s.pals) && s.idle < 25 ? sin(PI * clamp((b.t % 2 - BUMP + 0.3) / 0.6)) : 0 }
-function launch(f, i) { f.fly = 0.001; f.way = i % 2 ? 1 : -1; burst(f.root.position, 12, 2.4) }
+// Gangs circle the knight. Where number j of n stands: an angle, 0 straight ahead, leaving a gap behind for the camera.
+const around = (j, n) => n > 1 ? (j - (n - 1) / 2) * min(1.5, 4.4 / (n - 1)) - (n > 2 ? 0.4 : 0) : 0, ring = n => 2.1 + max(0, n - 4) * 0.2
+function circle(f, dt, a, on, R) { // slides from wherever it stood into its place in the ring, facing the knight
+  f.ring = (f.ring || 0) + ((on ? 1 : 0) - (f.ring || 0)) * (1 - exp(-5 * dt)); if (!on && f.ring < 0.01) f.ring = 0
+  const r = f.root, w = f.ring; f.a = a; R -= 0.25 * max(0, sin(clock * 2.6 + a * 3)) // little lunges, one after another
+  r.position.x = mix(r.position.x, sin(a) * R, w); r.position.z = mix(r.position.z, -s.d - cos(a) * R, w); return -a * w
+}
+function launch(f, i) { f.fly = 0.001; f.way = f.ring > 0.5 && abs(f.a) > 0.2 ? sin(f.a) * 1.4 : i % 2 ? 1 : -1; f.back = f.ring > 0.5 ? max(-0.25, cos(f.a)) : 1; burst(f.root.position, 12, 2.4) }
 function flyOff(f, dt, size) { // wheee
   const r = f.root; f.fly += dt; const q = f.fly / 0.9; r.visible = q < 1; if (!r.visible) return
-  r.position.x += f.way * 6 * dt; r.position.z -= 9 * dt; r.position.y = 0.3 + sin(PI * q) * 3; r.rotation.x -= 9 * dt; r.scale.setScalar(size * (1 - ease((q - 0.7) / 0.3) * 0.99))
+  r.position.x += f.way * 6 * dt; r.position.z -= 9 * f.back * dt; r.position.y = 0.3 + sin(PI * q) * 3; r.rotation.x -= 9 * dt; r.scale.setScalar(size * (1 - ease((q - 0.7) / 0.3) * 0.99))
 }
 // Helpers beside a boss. Each bonk sends some flying (three minions, or one wild pal), then it's the boss's turn. They come back for each new phase.
 function actPals(dt) {
@@ -200,13 +208,13 @@ function actPals(dt) {
   if (!here) boss.left = boss.friend ? 0 : n; else if (s.mode != 'beat' && s.mode != 'win') boss.left = n; else if (!landing) boss.left = s.pals
   boss.pals.forEach((f, i) => {
     const r = f.root, big = !!f.wild, back = s.mode == 'phase' ? ease((s.t - 2.5) / 1) : 1
-    if (i < boss.left && f.fly && s.mode == 'phase') { f.fly = 0; r.rotation.x = 0 }
+    if (i < boss.left && f.fly && s.mode == 'phase') { f.fly = f.ring = 0; r.rotation.x = 0 }
     if (i >= boss.left && !f.fly) launch(f, i)
     if (f.fly) return flyOff(f, dt, f.size)
     f.grow.forEach((set, k) => set.forEach(o => { o.visible = s.phase > k })) // stronger every round
     r.visible = boss.root.visible; if (!r.visible) return
     const t = clock + i * 1.3, slot = big ? (i % 2 ? 1 : -1) * 3.4 : (i - (n - 1) / 2) * (boss.big > 1.5 ? 1.45 : 1.25), fwd = actCreature(f, dt, f.size * (big ? 1 : 1 + s.phase * 0.1) * max(0.001, back), here && b?.st == 'wind' ? { ...b, atk: big ? b.atk : 'charge' } : null, 4)
-    r.position.set(slot + sin(t * 1.2) * (big ? 0.5 : 0.2) + (boss.x || 0) * (big ? 0.4 : 0.15), abs(sin(t * (big ? 2.5 : 5))) * (big ? 0.15 : 0.4), -boss.d + (big ? 0.3 : boss.big > 1.5 ? 3.1 + (i % 2) * 0.8 : 2.1 + (i % 2) * 0.7) + fwd * (big ? 1 : 0.6)); if (here && i == boss.left - 1) { const leap = bump(), gap = -s.d - 1.3 - r.position.z; r.position.x *= 1 - leap * 0.8; r.position.y += leap * 0.7; r.position.z += gap * leap } f.face = Math.atan2(-r.position.x, 7)
+    r.position.set(slot + sin(t * 1.2) * (big ? 0.5 : 0.2) + (boss.x || 0) * (big ? 0.4 : 0.15), abs(sin(t * (big ? 2.5 : 5))) * (big ? 0.15 : 0.4), -boss.d + (big ? 0.3 : boss.big > 1.5 ? 3.1 + (i % 2) * 0.8 : 2.1 + (i % 2) * 0.7) + fwd * (big ? 1 : 0.6)); const leap = here && i == boss.left - 1 ? bump() : 0; r.position.y += leap * 0.7; f.face = big ? Math.atan2(-r.position.x, 7) : circle(f, dt, around(i, n), here && s.mode == 'beat', ring(n) + 0.6 - leap * 1.5)
   })
 }
 function actMinion(f, dt) {
@@ -227,7 +235,8 @@ function actMinion(f, dt) {
     if (move == 5) { x = sin(t * 3) * 0.8 * clamp(near / 6); turn = sin(t * 3) * 0.5 } // sneaky zigzag
     f.legs.forEach((l, i) => { l.rotation.x = sin(t * 12 + i * PI) * 0.7 })
   }
-  r.position.set(s.enc[f.i].x + x * 0.6, y, min(-d + run * 2.6, -s.d - 1.5 * heroSize - (d - s.d > 3 ? 0.4 : 0)) + (mine ? bump() * 0.7 : 0)); r.rotation.y = turn
+  r.position.set(s.enc[f.i].x + x * 0.6, y, min(-d + run * 2.6, -s.d - 1.5 * heroSize - (d - s.d > 3 ? 0.4 : 0))); const e = s.enc[f.i], leap = mine ? bump() : 0
+  r.position.y += leap * 0.3; r.rotation.y = turn * (1 - (f.ring || 0)) + circle(f, dt, around(e.row - 1, e.n), s.i > f.i - e.row && near < STOP.foe + 3, (ring(e.n) - leap * 0.9) * (1 + (heroSize - 1) * 0.6))
 }
 function actPrizes(dt) {
   const e = s.enc[s.i], opening = s.mode == 'open' && e.type == 'chest', b = s.beat, q = s.t / OPEN.chest
@@ -334,7 +343,7 @@ function camera(dt, k = 1) {
     else if (m == 'phase') { const p = ease((s.t - 1.2) / 2.6), a = mix(-0.55, 0.32, ease(s.t / PHASE)) * CALM, R = mix(10, D + 9 + s.phase * 1.4, p); camAt.set(sin(a) * R, mix(1.7, 3, p), -boss.d + cos(a) * R); camTo.set(0, mix(3.6, 4.6 + s.phase * 0.7, p), -boss.d + 1); if (boss.entry == 'comet') camTo.y += 5 * sin(PI * clamp((s.t - 1) / 2.2)) }
     else { const len = m == 'intro' ? INTRO : PHASE, p = ease(s.t / (len - 0.8)), turn = m == 'intro' ? PI * 0.8 : 2 * PI, a = 0.25 + turn * (1 - p) * CALM, R = mix(mini ? 8 : 12, D + 7.5, p); camAt.set(sin(a) * R, mix(1.6, 3.6, p) + sin(PI * p) * 3 * big, -boss.d + cos(a) * R); camTo.set(0, mix(4.4 * big * (mini ? 0.9 : 1.2), mini ? 1.9 : 3.8, p), -boss.d + p * D * 0.35); q = 3 }
   } else if (foe) { const a = 0.32 + sin(clock * 0.22) * 0.28 * CALM, mini = e.type == 'mini'; const R = mini ? 7.6 : 9.6 + s.phase * 1.3; camAt.set(sin(a) * R, 3, z + cos(a) * R); camTo.set(0, mini ? 1.5 : 2.9 + s.phase * 0.8, z - STOP[e.type] * 0.6) }
-  else { const g = 1 + (heroSize - 1) * 0.45; camAt.set((3 + sin(clock * 0.15) * 1.2 * CALM) * g, 2.7 * g, z + 6.4 * g); camTo.set(0, 1.35 * g, z - 3.5) }
+  else { const g = 1 + (heroSize - 1) * 0.45; const gang = m == 'beat' && e.type == 'foe' && e.n > 2 ? min(2, e.n / 3) : 0; camAt.set((3 + sin(clock * 0.15) * 1.2 * CALM) * g, (2.7 + gang * 1.5) * g, z + (6.4 + gang) * g); camTo.set(0, 1.35 * g, z - 3.5) }
   if (level) camAt.y = max(camAt.y, level.heightAt(camAt.x, camAt.z) + 1.2)
   if (!k) return
   const f = 1 - exp(-q * dt); cam.position.lerp(camAt, f); look.lerp(camTo, f); cam.lookAt(look)

@@ -52,15 +52,15 @@ function encounters(r, l, won) {
   const helpers = type => type == 'wild' ? Array.from({ length: Math.min(2, Math.ceil(won / 2)) }, () => ({ wild: wildBoss().look })) : type == 'mini' ? Array.from({ length: 3 + won }, () => ({ minion: minion(r) })) : type == 'boss' ? Array.from({ length: Math.min(9, 5 + won) }, () => ({ minion: minion(r) })) : []
   let d = 0, row = 0
   return path.map((type, i) => {
-    // minions line up side by side, in wider and wider rows
-    if (type == 'foe' && path[i - 1] == 'foe' && row < 2 + won) row++; else row = 1
+    // minions come in bigger and bigger gangs, which circle the knight
+    if (type == 'foe' && path[i - 1] == 'foe' && row < 3 + won) row++; else row = 1
     d += type == 'foe' && row > 1 ? 0.05 : type == 'boss' ? 30 : big(type) || big(path[i - 1]) ? 24 : type == 'foe' && path[i - 1] == 'foe' ? 3.6 + Math.random() * 2.4 : GAP + Math.random() * 3
     const e = { type: type == 'wild' ? 'mini' : type, d, done: false, wild: type == 'wild' ? wildBoss() : null, pals: helpers(type), row, look: type == 'foe' ? minion(r) : null }
     if (e.wild && e.pals.length) { e.wild.name += e.pals.length > 1 ? ' AND PALS' : ' AND PAL' }
     return e
   }).map((e, i, all) => { // where in its row each minion stands
     let n = e.row; while (all[i + n - e.row + 1]?.type == 'foe' && all[i + n - e.row + 1].row > n) n++
-    return { ...e, x: e.type == 'foe' ? (e.row - (n + 1) / 2) * 1.5 : 0 }
+    return { ...e, n, x: e.type == 'foe' ? (e.row - (n + 1) / 2) * 1.5 : 0 } // n: how many are in its gang
   })
 }
 
