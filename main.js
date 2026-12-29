@@ -113,10 +113,10 @@ let buds = [], heroSize = 1, trail = 0
 // ---------- levels ----------
 let level = null, map = null, foes = [], friends = [], boss = null, clock = 0, walked = 0, hop = 0, bannerT = 0, bossScale = 1
 const KINDS = REGIONS.slice(0, LAST).map(r => r.boss.kind)
-const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.65, dragon: 1.6, lion: 1.8, king: 1.75 }
+const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.25, dragon: 1.6, lion: 1.7, king: 1.55 }
 const look = new T.Vector3(), camAt = new T.Vector3(), camTo = new T.Vector3(), v3 = new T.Vector3()
 function clear() {
-  for (const f of [...foes, ...friends, ...buds, ...(boss?.pals || []), boss]) if (f) { scene.remove(f.root); f.skins?.forEach(m => m.dispose()) }
+  for (const f of [...foes, ...friends, ...buds, ...(boss?.pals || []), boss]) if (f) { scene.remove(f.root); f.skins?.forEach(m => m.dispose()); f.made?.forEach(g => g.dispose()) }
   foes = []; friends = []; buds = []; heroSize = 1; boss = null
   if (level) { scene.remove(level.group); level.dispose(); level = null } if (map) { scene.remove(map.group); map.dispose(); map = null }
 }
@@ -186,8 +186,12 @@ function actCreature(p, dt, size, beat, far) { // beat: null while just standing
   if (a == 'charge') { pitch += arm * 0.1 - strike * 0.1; aL = aR = arm * 0.7 - strike * 1.4 }
   if (beat?.dodge) { const g = sin(PI * clamp(beat.t / beat.dur)); pitch = -g * 0.12; aL = aR = -g * 2; out = -g * 0.45 } // arms up in front
   lean(p.root, 'x', pitch, dt, 14); lean(p.root, 'y', yaw + (p.face || 0), dt, 12)
-  for (const [k, q, sg] of [['armL', aL, 1], ['armR', aR, -1]]) if (p[k]) { lean(p[k], 'x', q, dt, 14); lean(p[k], 'z', sg * out, dt) }
+  for (const w of [p, p.twin]) for (const [k, q, sg] of [['armL', aL, 1], ['armR', aR, -1]]) if (w?.[k]) { lean(w[k], 'x', q, dt, 14); lean(w[k], 'z', sg * out, dt) }
   if (p.head) p.head.rotation.y = sin(t * 0.7) * 0.08
+  if (p.cape) p.cape.rotation.x = 0.05 + sin(t * 1.3) * 0.04 + strike * 0.3
+  if (p.blade) { lean(p.blade, 'x', p.friend ? 1.45 : 0.4 + strike * 0.75, dt, 14); lean(p.blade, 'y', p.friend ? 0 : -0.3 + strike * 0.8, dt, 14) } // the wrist brings the sword down on the knight; a friend rests it on the ground
+  if (p.pole) { lean(p.pole, 'x', strike * 1.3 - aR, dt, 14); if (p.shield) lean(p.shield, 'x', -aL, dt, 14) } // the wrists keep a halberd, staff or shield upright, until the strike comes down
+  for (const l of p.legs) if (l.low) l.low.rotation.x = max(0, l.rotation.x * l.fold) * 0.9 // knees and elbows fold as the leg swings
   if (p.tail) p.tail.rotation.y = sin(t * 1.4) * 0.3
   for (const w of p.wings) { w.rotation.y = w.userData.side * (0.3 + sin(t * 1.5) * 0.22); if (w.userData.flap) w.rotation.z = w.userData.side * sin(t * (p.up ? 5 : 1.6)) * (p.up ? 0.42 : 0.1) }
   if (p.jaw) p.jaw.rotation.x = a == 'orb' ? 0.15 + arm * 0.35 + strike * 0.45 : 0.08 + sin(t * 1.1) * 0.05
@@ -257,7 +261,7 @@ function actHero(dt) {
   if (hurt) { const t = DOWN - hurt, q = clamp(t / ROLL); if (ow) y = 0; fwd -= BACK * (1 - (1 - q) ** 2) * (1 - ease((t - SIT) / (DOWN - SIT))); y += sin(PI * clamp(q / 0.45)) * 0.9 + sin(PI * clamp((q - 0.45) / 0.3)) * 0.35 + sin(PI * clamp((t - SIT) / (DOWN - SIT))) * 0.4 }
   if (ow && ow < SIT) armR = flying ? -2.6 : 0.5
   h.head.rotation.y = 0; h.head.rotation.z = sat ? sin(ow * 6) * 0.25 : 0
-  for (const o of h.eyes) o.scale.y = ow || stag ? 0.001 : 0.08; h.ow.visible = !!(ow || stag)
+  for (const o of h.eyes) o.scale.y = ow || stag ? 0.001 : 0.08; h.mouth.visible = !(h.ow.visible = !!(ow || stag))
   r.position.set(side, y, -s.d - fwd); r.rotation.x = cos(stagA) * reel * 0.45; r.rotation.z = sin(stagA) * reel * 0.45; r.rotation.y += (turn - r.rotation.y) * min(1, dt * (b?.st == 'hit' ? 16 : 6))
   h.body.rotation.y = twist; h.body.rotation.x = spin * -1; if (spin) { h.body.position.z = 0; const c = 0.75; h.body.position.y = c - c * cos(spin); h.body.position.z = c * sin(spin) } else h.body.position.z = 0
   h.body.rotation.z = 0; h.body.position.x = 0
@@ -268,7 +272,8 @@ function actHero(dt) {
   }
   stars.visible = ow > ROLL; if (stars.visible) { r.updateMatrixWorld(true); h.head.getWorldPosition(stars.position); stars.position.y += (0.5 + 0.55 * ease((ow - LIE) / 0.35)) * heroSize; stars.rotation.y = clock * 3; stars.scale.setScalar(max(0.001, 1.5 * heroSize * ease((ow - ROLL) / 0.3) * (1 - ease((ow - SIT) / 0.35)))) }
   actDust(dt); rippled += dt; ripple.visible = rippled < 0.7; if (ripple.visible) { const k = rippled / 0.7, z = (0.6 + ease(k) * 3) * heroSize; ripple.scale.set(z, z, 3); ripple.material.opacity = 0.8 * (1 - k) }
-  h.body.scale.y = squash; lean(h.sword, 'x', wrist, dt, 16); lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', flying ? -2.6 : walking ? sin(walked) * 0.5 : 0, dt)
+  h.body.scale.y = squash; lean(h.sword, 'x', wrist, dt, 16); const rest = b?.st != 'hit'; lean(h.held, 'x', rest ? -1.3 : -0.75, dt, 16); lean(h.held, 'y', rest ? -0.75 : 0, dt, 16); lean(h.held, 'z', rest && ['HAMMER', 'AXE', 'LOLLIPOP'].includes(s.weapon?.type) ? PI / 2 : 0, dt, 16) // carried out to the side, clear of the face, flat side showing
+  lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', flying ? -2.6 : walking ? sin(walked) * 0.5 : 0, dt)
   h.cape.rotation.x = 0.16 + (walking ? 0.28 : 0) + sin(clock * 2.2) * 0.07; h.ember.position.y = 1.55 + sin(clock * 1.7) * 0.12; h.ember.position.x = 0.65 + sin(clock * 0.9) * 0.08
 }
 // Minions spot the knight, come running each in their own way, bump into them, and go flying when bonked.
@@ -372,11 +377,11 @@ function actLevel(dt) {
     const h = boss.head; if (h) boss.headX ??= h.rotation.x // the twins have two
     if (spec) {
       const down = ease(s.t / 1.1) * (1 - ease((s.t - 4.5) / 1)), lift = spec.prop == 'moon' ? 1.2 : t0 + 0.6
-      y -= down * size * (boss.quad ? 0.72 : 0.58); lean(boss.root, 'x', down * (boss.quad ? 0.06 : 0.16), dt); boss.legs.forEach((l, i) => { l.rotation.x = down * (boss.quad && i < 2 ? -1.1 : 1.1) })
+      y -= down * size * (boss.sink || (boss.quad ? 0.72 : 0.58)); lean(boss.root, 'x', down * (boss.quad ? 0.06 : 0.16), dt); boss.legs.forEach((l, i) => { l.rotation.x = down * (boss.quad && i < 2 ? -1.1 : 1.1) })
       h.rotation.x = boss.headX + 0.55 * ease(s.t / 0.9) - 1.05 * ease((s.t - lift) / 1) + 0.5 * ease((s.t - 6.3) / 0.9)
       const p = props[spec.prop]; if (p) { p.visible = true
-        if (spec.prop == 'moon') { const q = ease((s.t - 1.3) / 1.7), gulp = ease((s.t - 2.75) / 0.5); tip.set(0, 3.3, 2.3); boss.body.localToWorld(tip); p.position.set(mix(5, tip.x, q), mix(17, tip.y, q), mix(-boss.d - 6, tip.z, q)); p.scale.setScalar(max(0.001, size * mix(1.5, 0.55, q) * (1 - gulp))) }
-        else { const out = ease((s.t - 1.5) / 1.4), up = ease((s.t - 2.9) / 1.3); tip.set(0, mix(1.75, 4.6, up), mix(0.4, 1.9, out) - up * 0.6); boss.body.localToWorld(tip); p.position.copy(tip); p.rotation.set(PI / 2 * (1 - up), up * 2 * PI, 0); p.scale.setScalar(max(0.001, size * 0.8 * ease((s.t - 1.4) / 0.5) * (1 - ease((s.t - 5.4) / 0.8)))) } }
+        if (spec.prop == 'moon') { const q = ease((s.t - 1.3) / 1.7), gulp = ease((s.t - 2.75) / 0.5); boss.jaw.localToWorld(tip.set(0, 0.2, 0.9)); p.position.set(mix(5, tip.x, q), mix(17, tip.y, q), mix(-boss.d - 6, tip.z, q)); p.scale.setScalar(max(0.001, size * mix(1.5, 0.55, q) * (1 - gulp))) }
+        else { const out = ease((s.t - 1.5) / 1.4), up = ease((s.t - 2.9) / 1.3); tip.set(0, mix(2.9, 5.2, up), mix(0.4, 1.9, out) - up * 0.6); boss.body.localToWorld(tip); p.position.copy(tip); p.rotation.set(PI / 2 * (1 - up), up * 2 * PI, 0); p.scale.setScalar(max(0.001, size * 0.8 * ease((s.t - 1.4) / 0.5) * (1 - ease((s.t - 5.4) / 0.8)))) } }
       if (s.t >= 5.2 && s.t - dt < 5.2) { sfx.thud(); burst(v3.set(0, 1, -boss.d), 40, 6, 2) }
     } else { for (const k in props) props[k].visible = false; if (h) h.rotation.x += (boss.headX - h.rotation.x) * min(1, dt * 5) }
     shed(dt, spec, size, t0)
