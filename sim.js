@@ -1,6 +1,6 @@
 // The rules of the game. No drawing or sound in here, so test.mjs can play it without a screen.
 // ---------- tuning ----------
-export const WIND = 1.5, REACH = 7              // seconds a boss takes to attack; how far away a press can bonk something
+export const WIND = 1.2, REACH = 7              // seconds a boss takes to attack; how far away a press can bonk something
 const SPEED = 5.5, GAP = 13, BUNCH = 4.5, SPOTLIGHT = 1.8, IDLE = 25, CHARGE = 4, BLAST = 3 // every 5th hit is a big ember blast
 export const HIT = { foe: 0.45, gap: 0.9, mini: 0.6, boss: 0.6, blast: 1 }, OPEN = { chest: 1.1, door: 1.6 }
 export const INTRO = 4.5, PHASE = 5, WIN = { mini: 3, boss: 8 }, GO = 0.9
@@ -9,11 +9,11 @@ export const STOP = { foe: 1.8, gap: 2.6, chest: 1.7, door: 4.5, mini: 5.5, boss
 const mini = (name, kind, ...atk) => ({ name, kind, atk, hits: [8] })
 const boss = (name, kind, ...atk) => ({ name, kind, atk, hits: [10, 10, 10] })
 export const REGIONS = [
-  { name: 'GREEN HILLS', mini: mini('GRUMPY GATE KNIGHT', 'gate', 'sweep'), boss: boss('STONE GIANT', 'giant', 'slam', 'sweep', 'orb'), gear: 'LEAF CAPE' },
-  { name: 'MOON LAKE', mini: mini('GIANT CRAB', 'crab', 'slam'), boss: boss('MOON WOLF', 'wolf', 'charge', 'sweep', 'orb'), gear: 'MOON HORNS' },
-  { name: 'RED WOODS', mini: mini('MUSHROOM KING', 'mushroom', 'orb'), boss: boss('GREAT STAG', 'stag', 'slam', 'charge', 'orb'), gear: 'AMBER SWORD' },
-  { name: 'SNOW PEAKS', mini: mini('ICE TROLL', 'troll', 'slam'), boss: boss('FROST DRAGON', 'dragon', 'sweep', 'slam', 'orb'), gear: 'FROST SHIELD' },
-  { name: 'SKY CITY', mini: mini('WINGED TWINS', 'twins', 'charge'), boss: boss('STAR LION', 'lion', 'charge', 'slam', 'orb'), gear: 'STAR CROWN' },
+  { name: 'GREEN HILLS', mini: mini('GRUMPY GATE KNIGHT', 'gate', 'sweep', 'charge'), boss: boss('STONE GIANT', 'giant', 'slam', 'sweep', 'orb'), gear: 'LEAF CAPE' },
+  { name: 'MOON LAKE', mini: mini('GIANT CRAB', 'crab', 'slam', 'sweep'), boss: boss('MOON WOLF', 'wolf', 'charge', 'sweep', 'orb'), gear: 'MOON HORNS' },
+  { name: 'RED WOODS', mini: mini('MUSHROOM KING', 'mushroom', 'orb', 'slam'), boss: boss('GREAT STAG', 'stag', 'slam', 'charge', 'orb'), gear: 'AMBER SWORD' },
+  { name: 'SNOW PEAKS', mini: mini('ICE TROLL', 'troll', 'slam', 'orb'), boss: boss('FROST DRAGON', 'dragon', 'sweep', 'slam', 'orb'), gear: 'FROST SHIELD' },
+  { name: 'SKY CITY', mini: mini('WINGED TWINS', 'twins', 'charge', 'sweep'), boss: boss('STAR LION', 'lion', 'charge', 'slam', 'orb'), gear: 'STAR CROWN' },
   { name: 'THE GOLDEN TREE', boss: { ...boss('SHADOW KING', 'king', 'slam', 'sweep', 'orb'), hits: [10, 10, 14] } },
 ]
 export const LAST = 5
@@ -28,7 +28,7 @@ function encounters(r, l) {
 
 export function newGame(save = {}) {
   const five = (a, top) => Array.from({ length: 5 }, (_, i) => Math.max(0, Math.min(top, Number(a?.[i]) || 0)))
-  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, hits: 0, dash: 0, again: false, idle: 0, cd: 0, sel: 0,
+  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, hits: 0, turns: 0, dash: 0, again: false, idle: 0, cd: 0, sel: 0,
     prog: five(save.prog, 3), gear: five(save.gear, 1), sel0: 0 }
   const ev = [], emit = (type, data) => ev.push({ type, ...data })
   const go = m => { s.mode = m; s.t = 0 }
@@ -36,12 +36,14 @@ export function newGame(save = {}) {
   const embers = () => s.prog.filter(p => p == 3).length
   // Unfinished places are open; the golden tree opens once all five embers are found.
   const open = () => embers() == 5 ? [LAST] : [0, 1, 2, 3, 4].filter(r => s.prog[r] < 3)
-  const beat = st => { s.beat = { st, t: 0, atk: foe()?.atk[s.phase] }; if (st == 'wind') emit('wind') }
+  // A mini boss uses both its moves. A big boss knows one in phase one, two in phase two and three in phase three.
+  const move = b => b && b.atk[s.turns % (b.hits.length > 1 ? s.phase + 1 : b.atk.length)]
+  const beat = st => { if (st == 'wind') s.turns++; s.beat = { st, t: 0, atk: move(foe()) }; if (st == 'wind') emit('wind') }
   // Every press lands. No timing, no missing.
   function strike() {
     const e = s.enc[s.i], b = foe(); s.again = false; if (s.mode == 'walk') go('beat')
     const blast = !!b && s.charge >= CHARGE
-    s.beat = { st: 'hit', t: 0, atk: b?.atk[s.phase], from: s.d, blast, dur: HIT[blast ? 'blast' : e.type], move: ['leap', 'spin', 'dash'][s.hits % 3] }
+    s.beat = { st: 'hit', t: 0, atk: move(b), from: s.d, blast, dur: HIT[blast ? 'blast' : e.type], move: ['leap', 'spin', 'dash'][s.hits % 3] }
     s.hits++
     if (b) { s.hp = Math.max(0, s.hp - (blast ? BLAST : 1)); s.charge = blast ? 0 : s.charge + 1 }
     emit('hit', { blast, foe: !!b, n: s.hits })
@@ -57,7 +59,7 @@ export function newGame(save = {}) {
   }
   function landed() {
     const b = foe(); if (!b) return next()
-    if (s.hp > 0) return beat(s.beat.blast ? 'wind' : 'ready') // after a blast, the boss gets a turn
+    if (s.hp > 0) return beat(s.beat.blast || s.charge == 2 ? 'wind' : 'ready') // the boss gets a turn after every two or three hits
     if (s.phase + 1 < b.hits.length) { s.phase++; s.hp = s.total = b.hits[s.phase]; s.charge = 0; s.beat = null; go('phase'); return emit('phase') }
     s.beat = null; go('win'); emit('win')
   }
@@ -76,7 +78,7 @@ export function newGame(save = {}) {
     } else if (m == 'beat') {
       if (s.beat.st == 'ready') strike()
       else if (s.beat.st == 'hit') s.again = true // remembered, so fast fingers keep going
-      else { s.cd = 0.4; emit('hop') }
+      else { s.again = true; s.cd = 0.4; emit('hop') } // hop about, then strike as soon as the attack is over
     }
   }
   function step(dt) {
@@ -96,8 +98,8 @@ export function newGame(save = {}) {
         else { go('beat'); beat('ready') }
       }
     } else if (s.mode == 'open') { if (s.t > OPEN[e.type]) next() }
-    else if (s.mode == 'intro') { if (s.t > INTRO) { go('beat'); beat('ready') } }
-    else if (s.mode == 'phase') { if (s.t > PHASE) { go('beat'); beat('ready') } }
+    else if (s.mode == 'intro') { if (s.t > INTRO) { go('beat'); beat('wind') } }
+    else if (s.mode == 'phase') { if (s.t > PHASE) { go('beat'); beat('wind') } }
     else if (s.mode == 'win') {
       if (s.t > WIN[e.type]) {
         if (e.type == 'mini') next()
@@ -105,8 +107,8 @@ export function newGame(save = {}) {
       }
     } else if (s.mode == 'beat') {
       const b = s.beat; b.t += dt
-      if (b.st == 'ready') { if (s.again) strike(); else if (foe() && b.t > 4 && s.idle < IDLE) beat('wind') } // bosses get bored waiting
-      else if (b.st == 'wind') { if (b.t > WIND + 0.5) beat('ready') } // the knight always dodges by itself
+      if (b.st == 'ready') { if (s.again) strike(); else if (foe() && b.t > 1.8 && s.idle < IDLE) beat('wind') } // bosses get bored waiting
+      else if (b.st == 'wind') { if (b.t > WIND + 0.4) beat('ready') } // the knight always dodges by itself
       else {
         const p = Math.min(1, b.t / b.dur)
         if (e.type == 'gap') s.d = b.from + (e.d + STOP.gap - b.from) * p

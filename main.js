@@ -103,7 +103,7 @@ function actCreature(p, dt, size, beat, dist) { // beat: null while just standin
   if (a == 'sweep') { yaw = arm * 0.55 - strike * 0.5; aR = -arm * 1.6 - strike * 1.3; out += arm * 0.8 }
   if (a == 'orb') { aL = aR = -arm * 1.5 - strike * 1.7; pitch += p.quad ? -arm * 0.2 : 0 }
   if (a == 'charge') { fwd = -arm * 1.1 + strike * dist * 0.5; pitch += arm * 0.1 - strike * 0.1; aL = aR = arm * 0.7 - strike * 1.4 }
-  lean(p.root, 'x', pitch, dt, 14); lean(p.root, 'y', yaw, dt, 12)
+  lean(p.root, 'x', pitch, dt, 14); lean(p.root, 'y', yaw + (p.face || 0), dt, 12)
   for (const [k, q, sg] of [['armL', aL, 1], ['armR', aR, -1]]) if (p[k]) { lean(p[k], 'x', q, dt, 14); lean(p[k], 'z', sg * out, dt) }
   if (p.head) p.head.rotation.y = sin(t * 0.7) * 0.08
   if (p.tail) p.tail.rotation.y = sin(t * 1.4) * 0.3
@@ -123,7 +123,7 @@ function actHero(dt) {
     if (e.type == 'gap') { y = arc * 2; armR = -2.5 * arc }
     else if (b.blast) { armR = -2.9 * (1 - ease((q - 0.25) / 0.2)) - 0.4; y = arc * 0.5; twist = ease(q / 0.5) * 2 * PI }
     else {
-      fwd = foe ? arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2)) : 0; armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
+      if (foe && boss) side = arc * (boss.x || 0) * 0.8; fwd = foe ? arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2)) : 0; armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
       if (b.move == 'leap') y = arc * (foe ? 2 : 1); else if (b.move == 'spin') { y = arc * 0.7; twist = ease(q / 0.7) * 2 * PI; armR = -1.5 } else { spin = -ease(q / 0.6) * 2 * PI; y = arc * 0.4 }
     }
   } else if (b?.st == 'wind') { // dodges all by itself
@@ -131,19 +131,39 @@ function actHero(dt) {
   } else if (s.dash && m == 'walk') { spin = -ease(1 - s.dash / 0.45) * 2 * PI; hop = 0 }
   if (m == 'win' || m == 'end') { y += abs(sin(clock * 2.6)) * 0.22; armR = -2.8; if (s.t > 3 && e?.type == 'boss') turn = PI + 0.9 * sin(clock * 0.4) }
   if (m == 'open') armR = -1.3 * sin(PI * clamp(s.t))
+  const oof = bump(); if (oof) { fwd -= oof * 0.45; y += oof * 0.3 } // a minion's bump: just a little wobble
   r.position.set(side, y, -s.d - fwd); r.rotation.x = 0; r.rotation.y += (turn - r.rotation.y) * min(1, dt * 4)
   h.body.rotation.y = twist; h.body.rotation.x = spin * -1; if (spin) { h.body.position.z = 0; const c = 0.75; h.body.position.y = c - c * cos(spin); h.body.position.z = c * sin(spin) } else h.body.position.z = 0
   lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', walking ? sin(walked) * 0.5 : 0, dt)
   h.cape.rotation.x = 0.16 + (walking ? 0.28 : 0) + sin(clock * 2.2) * 0.07; h.ember.position.y = 1.55 + sin(clock * 1.7) * 0.12; h.ember.position.x = 0.65 + sin(clock * 0.9) * 0.08
 }
+// Minions spot the knight, come running in their region's own way, bump into them, and go flying when bonked.
+const bump = () => { const b = s.beat; return s.mode == 'beat' && b.st == 'ready' && s.enc[s.i].type == 'foe' && s.idle < 25 ? sin(PI * clamp((b.t % 2 - 0.7) / 0.5)) : 0 }
+function actMinion(f, dt) {
+  const r = f.root, b = s.beat, mine = f.i == s.i && s.mode == 'beat', d = s.enc[f.i].d, t = clock + f.i * 0.7
+  if (!f.fly && (f.i < s.i || (mine && b.st == 'hit' && b.t > 0.2))) { f.fly = 0.001; f.way = f.i % 2 ? 1 : -1; burst(r.position, 12, 2.4) }
+  if (f.fly) { // wheee
+    f.fly += dt; const q = f.fly / 0.9; r.visible = q < 1; if (!r.visible) return
+    r.position.x += f.way * 6 * dt; r.position.z -= 9 * dt; r.position.y = 0.3 + sin(PI * q) * 3; r.rotation.x -= 9 * dt; r.scale.setScalar(1 - ease((q - 0.7) / 0.3) * 0.99); return
+  }
+  actCreature(f, dt, 1, null, 0)
+  const near = d - s.d, seen = near < 14, run = ease((14 - near) / 9)
+  f.saw = seen ? (f.saw || 0) + dt : 0
+  let x = 0, y = abs(sin(t * 2)) * 0.1, turn = 0
+  if (seen) {
+    y = f.saw < 0.4 ? sin(PI * f.saw / 0.4) * 0.8 : abs(sin(t * 6)) * 0.35 // a surprised jump, then off they go
+    if (s.region == 1) turn = sin(t * 3) * 0.7                              // lake: waddle
+    if (s.region == 2) y *= 2.4                                             // woods: big bounces
+    if (s.region == 3) { x = sin(t * 2.2) * 1.1 * clamp(near / 6); y *= 0.2 } // snow: slide side to side
+    if (s.region == 4) y = 0.8 + sin(t * 3) * 0.35                          // sky: flutter
+    if (s.region == 5) { x = sin(t * 3) * 0.8 * clamp(near / 6); turn = sin(t * 3) * 0.5 } // shadow: sneaky zigzag
+    f.legs.forEach((l, i) => { l.rotation.x = sin(t * 12 + i * PI) * 0.7 })
+  }
+  r.position.set(x, y, min(-d + run * 2.6, -s.d - 1.5 - (d - s.d > 3 ? 0.4 : 0)) + (mine ? bump() * 0.7 : 0)); r.rotation.y = turn
+}
 function actLevel(dt) {
   const b = s.beat, e = s.enc[s.i], foe = game.foe(), m = s.mode
-  for (const f of foes) {
-    const mine = f.i == s.i && s.mode == 'beat' && b, gone = f.i < s.i
-    const fwd = actCreature(f, dt, 1, mine ? { ...b, atk: 'charge' } : null, STOP.foe)
-    let k = gone ? 0.001 : 1; if (mine && b.st == 'hit') { k = max(0.001, 1 - ease((b.t - 0.25) / 0.18)); if (b.t > 0.25 && !f.pop) { f.pop = 1; burst(f.root.position, 18, 2.6) } }
-    f.root.visible = k > 0.01; f.root.scale.setScalar(k); f.root.position.z = -s.enc[f.i].d + fwd; f.root.position.y = abs(sin(clock * 2 + f.i)) * 0.1
-  }
+  for (const f of foes) actMinion(f, dt)
   if (boss) {
     const fighting = foe && m != 'win', here = foe && (m == 'beat' || m == 'intro' || m == 'phase' || m == 'win' || m == 'end')
     const wantScale = foe ? 1 + s.phase * 0.18 : 1, grow = m == 'phase' ? ease((s.t - 1.4) / 2) : 1
@@ -153,23 +173,29 @@ function actLevel(dt) {
     if (won) { boss.friend = 1; const q = m == 'win' ? ease((s.t - 0.4) / 1.2) : 1; size = mix(boss.big * (1 + (boss.phase || 0) * 0.18), boss.big * 0.38, q); if (boss.dark && q > 0.5 && !boss.lit) { boss.lit = 1; for (const k of boss.dark) { k.color.set('#e8c26a') } } }
     else boss.phase = s.phase
     const fwd = actCreature(boss, dt, size, foe && b ? b : null, STOP[e?.type] || 6)
-    let z = -boss.d + (won ? 0 : fwd), y = 0
-    if (m == 'intro') y = 0
+    // prowls from side to side, always watching the knight; holds still to attack
+    const prowl = foe && m == 'beat' && !won, moving = prowl && b.st != 'wind' && s.idle < 25
+    if (moving) boss.pace = (boss.pace || 0) + dt
+    const wasX = boss.x || 0; boss.x = wasX + ((prowl ? sin((boss.pace || 0) * 1.5) * (e.type == 'boss' ? 2.8 : 1.9) : 0) - wasX) * (1 - exp(-4 * dt)); boss.face = won ? 0 : Math.atan2(-boss.x, STOP[e?.type] || 7)
+    const steps = clamp(abs(boss.x - wasX) / max(dt, 0.001) / 2); if (moving) boss.legs.forEach((l, i) => { l.rotation.x = sin(clock * 9 + i * PI) * 0.45 * steps })
+    const knock = b?.st == 'hit' && b.blast && foe ? sin(PI * clamp((b.t / b.dur - 0.45) / 0.55)) * 1.6 : 0
+    let z = -boss.d + (won ? 0 : fwd - knock), y = moving ? abs(sin(clock * 4.5)) * 0.22 * steps : 0
+    if (!won) boss.root.position.x = boss.x
     if (m == 'phase') { const kneel = sin(PI * clamp(s.t / 1.8)); boss.root.scale.y = size * (1 - kneel * 0.22); lean(boss.root, 'x', kneel * 0.2 - 0.1, dt) }
     if (won) { y = abs(sin(clock * 2.6)) * 0.3; if (e?.type != 'mini' || m == 'win') z = mix(-boss.d, -s.d - 2.2, m == 'win' ? ease((s.t - 1.2) / 1.5) : m == 'end' ? 1 : 0); boss.root.position.x = mix(0, m == 'end' ? 2.8 : 2.2, m == 'win' ? ease((s.t - 1.2) / 1.5) : 1) }
     boss.root.position.y = y; if (!won || m == 'win' || m == 'end') boss.root.position.z = z
     boss.grow.forEach((set, i) => { const g = won ? 1 : s.phase > i + 1 ? 1 : s.phase == i + 1 ? (m == 'phase' ? ease((s.t - 1.8) / 2) : 1) : 0; for (const o of set) o.scale.copy(o.userData.full).multiplyScalar(max(0.001, g)) })
-    if (b?.st == 'hit' && foe && b.t > b.dur * 0.45 && !b.pop) { b.pop = 1; burst(v3.set(0, 2.6, -boss.d + 2), b.blast ? 50 : 14, b.blast ? 5 : 3, b.blast ? 2 : 1.3) }
+    if (b?.st == 'hit' && foe && b.t > b.dur * 0.45 && !b.pop) { b.pop = 1; burst(v3.set(boss.x, 2.6, -boss.d + 2), b.blast ? 50 : 14, b.blast ? 5 : 3, b.blast ? 2 : 1.3) }
     // what the baddie sends over
     const dist = foe ? STOP[e.type] : 6, q = b?.st == 'wind' && foe ? ease((b.t - WIND + 0.6) / 0.6) : 0, atk = b?.atk
-    wave.visible = atk == 'slam' && q > 0 && q < 1; if (wave.visible) { wave.position.set(0, 0.25, -boss.d); wave.scale.set(q * dist, q * dist, 3); wave.material.opacity = 0.75 }
-    gust.visible = atk == 'sweep' && q > 0 && q < 1; if (gust.visible) { gust.position.set(0, 0.8, -boss.d + 1 + q * (dist - 3)); gust.material.opacity = 0.6 }
+    wave.visible = atk == 'slam' && q > 0 && q < 1; if (wave.visible) { wave.position.set(boss.x, 0.25, -boss.d); wave.scale.set(q * dist, q * dist, 3); wave.material.opacity = 0.75 }
+    gust.visible = atk == 'sweep' && q > 0 && q < 1; if (gust.visible) { gust.position.set(boss.x * (1 - q), 0.8, -boss.d + 1 + q * (dist - 3)); gust.material.opacity = 0.6 }
     const blast = b?.st == 'hit' && b.blast, from = boss.quad ? 3 * size : 2.7 * size, zz = boss.quad ? 2.4 * size : 1.5 * size
     const charged = !!foe && b && b.st != 'wind' && !blast && s.charge >= 4
     orb.visible = blast ? b.t < b.dur * 0.5 : charged || (atk == 'orb' && b.st == 'wind' && q < 1)
-    if (blast) { const r = ease((b.t / b.dur - 0.12) / 0.36); orb.position.set(0, mix(3, from * 0.75, r), mix(-s.d, -boss.d + 1.5, r)); orb.scale.setScalar(1.4 + r * 2) }
+    if (blast) { const r = ease((b.t / b.dur - 0.12) / 0.36); orb.position.set(boss.x * r, mix(3, from * 0.75, r), mix(-s.d, -boss.d + 1.5, r)); orb.scale.setScalar(1.4 + r * 2) }
     else if (charged) { orb.position.set(hero.root.position.x, hero.root.position.y + 2.7 + sin(clock * 3) * 0.1, hero.root.position.z); orb.scale.setScalar(1.2) } // big one ready!
-    else if (orb.visible) { orb.position.set((1 - q) * 1.5 * size, mix(from, 0.8, q) + sin(PI * q) * 1.2, mix(-boss.d + zz, -s.d + 1, q)); orb.scale.setScalar(ease(b.t / 0.8) * 1.5) }
+    else if (orb.visible) { orb.position.set((1 - q) * (boss.x + 1.5 * size), mix(from, 0.8, q) + sin(PI * q) * 1.2, mix(-boss.d + zz, -s.d + 1, q)); orb.scale.setScalar(ease(b.t / 0.8) * 1.5) }
   } else wave.visible = gust.visible = orb.visible = false
   friends.forEach((f, i) => {
     if (m == 'end') { f.home.set((i - 2) * 2.7 + (i > 1 ? 0.7 : -0.7), 0, -s.d + 1.6 - abs(i - 2) * 0.9); if (i == 2) f.home.set(-2.7, 0, -s.d - 2.4) }
