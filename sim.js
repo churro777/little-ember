@@ -3,7 +3,11 @@
 export const WIND = 1.2, REACH = 7              // seconds a boss takes to attack; how far away a press can bonk something
 const SPEED = 5.5, GAP = 13, BUNCH = 4.5, SPOTLIGHT = 1.8, IDLE = 25, CHARGE = 4, BLAST = 3 // every 5th hit is a big ember blast
 export const HIT = { foe: 0.45, gap: 0.9, mini: 0.6, boss: 0.6, blast: 1 }, OPEN = { chest: 1.8, door: 1.6 }
-// Chests take turns: a giant knight, a buddy who fights too, super speed.
+// Chests are a surprise: the next piece of armor (a steel set, then the same again in gold), a made-up weapon,
+// or a power. The very first chest is always armor.
+export const ARMOR = ['BOOTS', 'CHESTPLATE', 'GLOVES', 'HELMET'], WEAPONS = ['SWORD', 'HAMMER', 'AXE', 'SPEAR', 'WAND', 'LOLLIPOP']
+export const AMBER = { type: 'SWORD', color: '#ffab40', name: 'AMBER' } // from the Great Stag
+// Powers: a giant knight, a buddy who fights too, super speed.
 export const PRIZES = ['giant', 'buddy', 'zoom'], POWER = 14
 export const INTRO = 4.5, PHASE = 5, WIN = { mini: 3, boss: 8 }, GO = 0.9
 export const STOP = { foe: 1.8, gap: 2.6, chest: 1.7, door: 4.5, mini: 5.5, boss: 7.5, camp: 1.9 }
@@ -60,8 +64,8 @@ function encounters(r, l, won) {
 
 export function newGame(save = {}) {
   const five = (a, top) => Array.from({ length: 5 }, (_, i) => Math.max(0, Math.min(top, Number(a?.[i]) || 0)))
-  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, hits: 0, turns: 0, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, finds: rnd(3), idle: 0, cd: 0, sel: 0,
-    prog: five(save.prog, 3), gear: five(save.gear, 1), gold: Math.max(0, Math.floor(Number(save.gold)) || 0) }
+  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, hits: 0, turns: 0, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, idle: 0, cd: 0, sel: 0,
+    prog: five(save.prog, 3), gear: five(save.gear, 1), gold: Math.max(0, Math.floor(Number(save.gold)) || 0), armor: Math.max(0, Math.min(8, Math.floor(Number(save.armor)) || 0)), weapon: WEAPONS.includes(save.weapon?.type) && /^#[0-9a-f]{6}$/.test(save.weapon.color) ? save.weapon : null }
   const ev = [], emit = (type, data) => ev.push({ type, ...data })
   const pay = (n, from) => { s.gold += n; emit('gold', { n, from }) } // gold is just for the joy of it
   const go = m => { s.mode = m; s.t = 0 }
@@ -90,7 +94,7 @@ export function newGame(save = {}) {
     s.enc[s.i].done = true; s.i++; while (s.giant && s.beat && s.enc[s.i].type == 'foe' && s.enc[s.i].row > 1) { s.enc[s.i++].done = true; pay(1, 'foe') } // a giant bonks the whole row
     s.beat = null; go('walk') }
   function finish() { // level done: remember it
-    if (s.region < LAST) { s.prog[s.region] = Math.max(s.prog[s.region], s.level + 1); if (s.level == 2) s.gear[s.region] = 1 }
+    if (s.region < LAST) { s.prog[s.region] = Math.max(s.prog[s.region], s.level + 1); if (s.level == 2) { s.gear[s.region] = 1; if (s.region == 2) s.weapon = { ...AMBER } } }
     emit('save')
   }
   function landed() {
@@ -105,7 +109,12 @@ export function newGame(save = {}) {
     const m = s.mode, e = s.enc[s.i]
     if (m == 'title') { if (s.t > 0.5) { go('map'); emit('map') } }
     else if (m == 'map') { if (s.t > 0.6) { go('go'); emit('chosen') } }
-    else if (m == 'wait') { s.t = 0; s.mode = 'open'; emit('open', { what: e.type }); if (e.type == 'chest') { s.prize = PRIZES[s.finds++ % 3]; emit('prize', { prize: s.prize }); pay(10 + rnd(11), 'chest') } }
+    else if (m == 'wait') { s.t = 0; s.mode = 'open'; emit('open', { what: e.type }); if (e.type == 'chest') {
+      const bag = ['weapon', 'weapon', pick(PRIZES)]; if (s.armor < 8) bag.push('armor', 'armor', 'armor')
+      s.prize = s.armor ? pick(bag.filter(k => k != s.prize || k == 'armor')) : 'armor'
+      if (s.prize == 'armor') s.armor++
+      if (s.prize == 'weapon') { const [word, color] = pick(COLORS); s.weapon = { type: pick(WEAPONS.filter(w => w != s.weapon?.type)), color, name: word } }
+      emit('prize', { prize: s.prize }); pay(10 + rnd(11), 'chest'); emit('save') } }
     else if (m == 'camp') { if (s.t > 1.2) { s.sel = s.region; go('go'); emit('chosen') } }
     else if (m == 'end') { if (s.t > 10) { s.prog = [0, 0, 0, 0, 0]; emit('save'); go('title'); emit('title') } } // a new quest, same shiny gear
     else if (m == 'walk') { // close enough? go for it. Otherwise dash ahead
@@ -134,7 +143,7 @@ export function newGame(save = {}) {
         else if (foe()) { s.phase = s.charge = 0; s.hp = s.total = foe().hits[0]; go('intro'); emit('intro') }
         else { go('beat'); beat('ready') }
       }
-    } else if (s.mode == 'open') { if (s.t > OPEN[e.type]) { if (e.type == 'chest') { if (s.prize == 'buddy') s.buddies = Math.min(3, s.buddies + 1); else s[s.prize] = POWER } next() } }
+    } else if (s.mode == 'open') { if (s.t > OPEN[e.type]) { if (e.type == 'chest') { if (s.prize == 'buddy') s.buddies = Math.min(3, s.buddies + 1); else if (s.prize in { giant: 1, zoom: 1 }) s[s.prize] = POWER } next() } }
     else if (s.mode == 'intro') { if (s.t > INTRO) { go('beat'); beat('wind') } }
     else if (s.mode == 'phase') { if (s.t > PHASE) { go('beat'); beat('wind') } }
     else if (s.mode == 'win') {

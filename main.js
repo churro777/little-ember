@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { newGame, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, STOP } from './sim.js'
-import { knight, creature, puff, add, mat, glow } from './models.js'
+import { newGame, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, STOP } from './sim.js'
+import { knight, armorPiece, weapon, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { audio, music, sfx, sleep } from './sound.js'
 
@@ -12,7 +12,7 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1 //
 let save = {}; try { save = JSON.parse(localStorage.getItem('little-ember')) || {} } catch {}
 const q0 = new T.Object3D(), q1 = new T.Vector3() // scratch
 const game = newGame(save), s = game.s
-const store = () => { try { localStorage.setItem('little-ember', JSON.stringify({ prog: s.prog, gear: s.gear, gold: s.gold })) } catch {} }
+const store = () => { try { localStorage.setItem('little-ember', JSON.stringify({ prog: s.prog, gear: s.gear, gold: s.gold, armor: s.armor, weapon: s.weapon })) } catch {} }
 
 // ---------- stage ----------
 const gl = new T.WebGLRenderer({ canvas: el('c'), antialias: true, powerPreference: 'high-performance' })
@@ -67,8 +67,11 @@ const orb = new T.Group(); add(orb, 'ball', mat('#ffd27a', 2), [0, 0, 0], 0.32);
 const prizes = { giant: new T.Group(), zoom: new T.Group() }
 add(prizes.giant, 'tube', '#fff1d6', [0, 0, 0], [0.17, 0.4, 0.17]); add(prizes.giant, 'dome', '#d8402f', [0, 0.15, 0], [0.46, 0.38, 0.46]); for (let i = 0; i < 5; i++) add(prizes.giant, 'ball', '#ffffff', [sin(i * 1.26) * 0.32, 0.38, cos(i * 1.26) * 0.32], 0.08)
 for (let i = 0; i < 5; i++) { const a = i * 1.2566; add(prizes.zoom, 'cone', mat('#ffd34d', 1), [sin(a) * 0.25, cos(a) * 0.25, 0], [0.19, 0.42, 0.13], [0, 0, -a]) } add(prizes.zoom, 'ball', mat('#ffd34d', 1), [0, 0, 0], [0.22, 0.22, 0.13])
+ARMOR.forEach((_, k) => { prizes['armor' + k] = armorPiece(k) })
 for (const p of Object.values(prizes)) { p.add(glow('#ffd27a', 2.4, 0.5)); p.visible = false; scene.add(p) }
 const PRIZE = { giant: 'GIANT KNIGHT', buddy: 'NEW BUDDY', zoom: 'SUPER SPEED' }
+prizes.weapon = new T.Group(); prizes.weapon.add(glow('#ffd27a', 2.4, 0.5)); scene.add(prizes.weapon)
+let worn = ''; const outfit = () => s.armor + (s.weapon ? s.weapon.type + s.weapon.color : ''), wear = () => { worn = outfit(); hero.gear(s.gear, s.armor, s.weapon) }
 let buds = [], heroSize = 1, trail = 0
 
 // ---------- levels ----------
@@ -89,10 +92,10 @@ function loadLevel() {
     if (e.type == 'mini' || e.type == 'boss') { const pals = e.pals.map(q => { const f = q.wild ? creature('wild', q.wild) : puff(s.region, q.minion); f.wild = q.wild; f.size = q.wild ? q.wild.size * 0.8 : q.minion.size * 1.15; scene.add(f.root); return f }), who = e.wild || REGIONS[s.region][e.type]; boss = creature(who.kind, who.look); boss.kind = who.kind; boss.pals = pals; boss.left = pals.length; boss.d = e.d; boss.big = who.look?.size || SIZE[boss.kind]; boss.root.position.set(0, 0, -e.d); if (boss.dark) { boss.dark[0].color.set('#4a4668'); boss.dark[1].color.set('#2f2c49') } boss.root.scale.setScalar(boss.big); scene.add(boss.root) }
   })
   motes.material.color.set(MOTE[s.region]); sky.look(s.region, 0); sky.tree(game.embers() / 5, s.region == LAST)
-  hero.gear(s.gear); hero.root.visible = true; bossScale = 1; snap()
+  wear(); hero.root.visible = true; bossScale = 1; snap()
 }
 function loadMap() { clear(); map = makeMap(); scene.add(map.group); hero.root.visible = false; sky.look(5, 0.25); sky.tree(0, false); map.select(s.sel); motes.material.color.set(MOTE[0]); snap() }
-function loadTitle() { s.region = 0; s.i = 0; s.enc = [{ type: 'foe', d: 400 }]; clear(); level = buildLevel(0, [{ type: 'camp', d: 60 }]); scene.add(level.group); hero.gear(s.gear); hero.root.visible = true; s.d = 0; sky.look(0, 0.1); sky.tree(0.5, true); snap() }
+function loadTitle() { s.region = 0; s.i = 0; s.enc = [{ type: 'foe', d: 400 }]; clear(); level = buildLevel(0, [{ type: 'camp', d: 60 }]); scene.add(level.group); wear(); hero.root.visible = true; s.d = 0; sky.look(0, 0.1); sky.tree(0.5, true); snap() }
 function loadEnd() { KINDS.forEach((k, i) => { if (!friends[i]) addFriend(k, 0, 0) }); sky.look(5, 1); sky.tree(1, true) }
 function snap() { camera(1, 0); cam.position.copy(camAt); look.copy(camTo) }
 function veil(f) { el('veil').style.opacity = 1; setTimeout(() => { f(); el('veil').style.opacity = 0 }, 650) }
@@ -113,7 +116,7 @@ function on(e) {
   else if (e.type == 'hit') sfx.hit(e.n, e.foe, e.blast)
   else if (e.type == 'open') sfx.open()
   else if (e.type == 'gold') { if (e.from == 'chest') spill(v3.set(0, 0.8, -s.enc[s.i].d), e.n, 0.35); else if (e.from == 'boss') spill(v3.copy(boss.root.position).setY(3), e.n, 0.3); else spill(v3.copy(hero.root.position).setY(0.8), e.n) }
-  else if (e.type == 'prize') { banner(PRIZE[e.prize], 2); if (e.prize == 'buddy' && buds.length < 3) { const f = puff(s.region, { hat: 5, color: ['#ffd166', '#ff9ec4', '#8fe0ff'][buds.length] }); f.root.position.set(0, 0.6, -s.enc[s.i].d); f.hop = 1; scene.add(f.root); buds.push(f) } }
+  else if (e.type == 'prize') { if (e.prize == 'armor') { const k = (s.armor - 1) % 4, shiny = s.armor > 4; prizes['armor' + k].shiny(shiny); banner((shiny ? 'GOLDEN ' : '') + ARMOR[k], 2.2) } else if (e.prize == 'weapon') { const p = prizes.weapon; if (p.children[1]) p.remove(p.children[1]); const w = weapon(s.weapon); w.rotation.x = -PI / 2; w.position.y = -0.6; p.add(w); banner(s.weapon.name + ' ' + s.weapon.type, 2.2) } else banner(PRIZE[e.prize], 2); if (e.prize == 'buddy' && buds.length < 3) { const f = puff(s.region, { hat: 5, color: ['#ffd166', '#ff9ec4', '#8fe0ff'][buds.length] }); f.root.position.set(0, 0.6, -s.enc[s.i].d); f.hop = 1; scene.add(f.root); buds.push(f) } }
   else if (e.type == 'intro') sfx.intro()
   else if (e.type == 'phase') { sfx.phase(); sky.look(s.region, s.phase * 0.5); burst(boss.root.position, 40, 6, 2)
     if (s.region == LAST && s.phase == 2) KINDS.forEach((k, i) => addFriend(k, [-4.2, 4.2, -6.8, 6.8, 9][i], -s.d - [0, 0, 1.5, 1.5, 3][i], 0.5)) }
@@ -213,8 +216,10 @@ function actMinion(f, dt) {
 }
 function actPrizes(dt) {
   const e = s.enc[s.i], opening = s.mode == 'open' && e.type == 'chest', b = s.beat, q = s.t / OPEN.chest
+  const now = s.prize == 'armor' ? 'armor' + (s.armor - 1) % 4 : s.prize
+  if (worn != outfit() && (!opening || q > 0.92)) { wear(); burst(v3.copy(hero.root.position).setY(1), 24, 2.5) } // put it on!
   for (const k in prizes) { // floats up out of the chest, then into the knight
-    const p = prizes[k]; if (!(p.visible = opening && s.prize == k && q > 0.2)) continue
+    const p = prizes[k]; if (!(p.visible = opening && now == k && q > 0.2)) continue
     const up = ease((q - 0.2) / 0.3), into = ease((q - 0.7) / 0.3); p.position.set(0, mix(0.5, 2.3, up) - into * 1.2, mix(-e.d, -s.d, into)); p.rotation.y = clock * 2; p.scale.setScalar(0.4 + up * 0.8 - into * 0.6)
   }
   heroSize += ((s.giant ? 2 : 1) - heroSize) * (1 - exp(-5 * dt)); hero.root.scale.setScalar(heroSize)
@@ -312,7 +317,7 @@ function hud(dt) {
   if (fight) { if (el('name').textContent != foe.name) el('name').textContent = foe.name; const w = s.hp / s.total * 100 + '%'; if (el('fill').style.width != w) el('fill').style.width = w }
   const cue = (at, text) => { if (s.t >= at && s.t - dt < at) banner(text, 3) }
   if (m == 'intro') cue(0.6, foe.name)
-  if (m == 'win') { cue(0.6, e.type == 'mini' ? 'NEW FRIEND' : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(4.2, REGIONS[s.region].gear); if (s.t > 4.2 && s.t - dt <= 4.2) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
+  if (m == 'win') { cue(0.6, e.type == 'mini' ? 'NEW FRIEND' : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(4.2, REGIONS[s.region].gear); if (s.t > 4.2 && s.t - dt <= 4.2) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g, s.armor, s.region == 2 ? AMBER : s.weapon); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
   if (m == 'end') cue(2, 'LITTLE EMBER')
 }
 

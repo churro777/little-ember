@@ -33,24 +33,61 @@ const base = () => { const root = new T.Group(), body = group(root); return { ro
 // grow[0] appears in phase two, grow[1] in phase three
 const later = (p, n, o) => { o.userData.full = o.scale.clone(); p.grow[n].push(o); return o }
 
-export function knight() {
-  const p = base(), b = p.body, steel = mat('#a9b8c4', 0, 0.55), dark = mat('#4b6072', 0, 0.3)
-  for (const k of [-1, 1]) { const l = group(b, k * 0.17, 0.42); add(l, 'tube', dark, [0, -0.18, 0], [0.11, 0.38, 0.11]); add(l, 'ball', steel, [0, -0.34, 0.06], [0.15, 0.11, 0.21]); p.legs.push(l) }
-  add(b, 'pole', '#2f6f73', [0, 0.62, 0], [0.34, 0.55, 0.29]); add(b, 'hoop', gold(), [0, 0.52, 0], [0.32, 0.29, 0.5], [Math.PI / 2, 0, 0])
+export function knight() { // a small kid in a tunic with a stick, who finds armor along the way
+  const p = base(), b = p.body, steel = mat('#a9b8c4', 0, 0.55), dark = mat('#4b6072', 0, 0.3), golden = mat('#f0b93a', 0.22, 0.6), skin = mat('#e8b48c'), wood = mat('#8a5f3a')
+  const piece = [[], [], [], []], bare = [[], [], [], []] // boots, chestplate, gloves, helmet
+  const on = (k, o, plain) => { o.userData.plain = plain; piece[k].push(o); return o }, off = (k, o) => { bare[k].push(o); return o }
+  for (const k of [-1, 1]) {
+    const l = group(b, k * 0.17, 0.42); add(l, 'tube', '#5b6b52', [0, -0.18, 0], [0.11, 0.38, 0.11]); p.legs.push(l)
+    on(0, add(l, 'ball', steel, [0, -0.33, 0.06], [0.17, 0.13, 0.23])); on(0, add(l, 'tube', steel, [0, -0.2, 0], [0.14, 0.2, 0.14])); off(0, add(l, 'ball', skin, [0, -0.36, 0.05], [0.11, 0.08, 0.17]))
+  }
+  p.tunic = add(b, 'pole', '#9a7448', [0, 0.62, 0], [0.34, 0.55, 0.29]); add(b, 'hoop', mat('#5d4327'), [0, 0.52, 0], [0.32, 0.29, 0.5], [Math.PI / 2, 0, 0])
+  on(1, add(b, 'ball', steel, [0, 0.72, 0.02], [0.36, 0.28, 0.32])); on(1, add(b, 'hoop', gold(), [0, 0.52, 0], [0.34, 0.31, 0.6], [Math.PI / 2, 0, 0]), 1)
   p.head = group(b, 0, 0.92); const h = p.head
-  add(h, 'ball', steel, [0, 0.36, 0], [0.47, 0.46, 0.46]); add(h, 'box', mat('#131c26'), [0, 0.33, 0.36], [0.56, 0.2, 0.2])
-  for (const k of [-1, 1]) add(h, 'ball', shine('#ffd98a', 2), [k * 0.13, 0.33, 0.47], [0.065, 0.085, 0.04])
-  add(h, 'box', gold(), [0, 0.52, 0.02], [0.07, 0.62, 0.92]); p.plume = add(h, 'cone', '#e2703a', [0, 0.92, -0.16], [0.13, 0.5, 0.2], [-0.5, 0, 0])
-  for (const k of [-1, 1]) { const a = group(b, k * 0.36, 0.82); add(a, 'ball', steel, [0, 0, 0], 0.17); add(a, 'tube', dark, [0, -0.2, 0], [0.09, 0.35, 0.09]); add(a, 'ball', steel, [0, -0.38, 0], 0.11); p[k > 0 ? 'armL' : 'armR'] = a }
-  p.sword = group(p.armR, 0, -0.38, 0); p.blade = add(p.sword, 'box', mat('#dfe8ee', 0.1, 0.5), [0, 0, 0.58], [0.12, 0.05, 0.95]); add(p.sword, 'box', gold(), [0, 0, 0.12], [0.36, 0.08, 0.08])
+  off(3, add(h, 'ball', skin, [0, 0.34, 0], [0.42, 0.41, 0.4])); off(3, add(h, 'ball', '#6b3f22', [0, 0.48, -0.09], [0.45, 0.36, 0.41])); off(3, add(h, 'cone', '#6b3f22', [0.05, 0.88, -0.05], [0.13, 0.28, 0.13], [0, 0, -0.4]))
+  for (const k of [-1, 1]) { off(3, add(h, 'ball', '#2a1c14', [k * 0.15, 0.32, 0.38], [0.06, 0.08, 0.04])); off(3, add(h, 'ball', skin, [k * 0.42, 0.32, 0], 0.09)) }
+  on(3, add(h, 'ball', steel, [0, 0.36, 0], [0.47, 0.46, 0.46])); on(3, add(h, 'box', mat('#131c26'), [0, 0.33, 0.36], [0.56, 0.2, 0.2]), 1); on(3, add(h, 'box', gold(), [0, 0.52, 0.02], [0.07, 0.62, 0.92]), 1)
+  for (const k of [-1, 1]) on(3, add(h, 'ball', shine('#ffd98a', 2), [k * 0.13, 0.33, 0.47], [0.065, 0.085, 0.04]), 1)
+  p.plume = add(h, 'cone', '#e2703a', [0, 0.92, -0.16], [0.13, 0.5, 0.2], [-0.5, 0, 0])
+  for (const k of [-1, 1]) {
+    const a = group(b, k * 0.36, 0.82); add(a, 'tube', skin, [0, -0.2, 0], [0.08, 0.35, 0.08]); off(2, add(a, 'ball', skin, [0, -0.38, 0], 0.095)); p[k > 0 ? 'armL' : 'armR'] = a
+    on(1, add(a, 'ball', steel, [0, 0, 0], 0.17)); on(2, add(a, 'ball', steel, [0, -0.38, 0], 0.13)); on(2, add(a, 'pole', steel, [0, -0.25, 0], [0.13, 0.2, 0.13], [Math.PI, 0, 0]))
+  }
+  p.sword = group(p.armR, 0, -0.38, 0); const stick = add(p.sword, 'pole', wood, [0, 0, 0.35], [0.05, 0.85, 0.05], [Math.PI / 2, 0, 0])
+  p.held = group(p.sword); p.held.scale.setScalar(1.35); p.held.rotation.x = -0.75
   p.cape = group(b, 0, 0.86, -0.24); p.capeMesh = add(p.cape, 'pole', '#b8402f', [0, -0.36, -0.04], [0.4, 0.75, 0.07])
   p.ember = group(p.root, 0.65, 1.55, -0.1); add(p.ember, 'ball', shine('#ffb347', 2.2), [0, 0, 0], 0.09); p.ember.add(glow('#ff9a3c', 1.1))
   // rewards from the five bosses
   p.shield = group(p.armL, 0.12, -0.3, 0.1); add(p.shield, 'tube', mat('#9fdcf5', 0.25, 0.2), [0, 0, 0], [0.34, 0.07, 0.34], [0, 0, Math.PI / 2]); add(p.shield, 'ball', '#ffffff', [0.05, 0, 0], 0.1)
   p.horns = group(h, 0, 0.55); for (const k of [-1, 1]) { add(p.horns, 'cone', mat('#dce9ff', 0.4), [k * 0.5, 0.12, 0], [0.11, 0.5, 0.11], [0, 0, -k * 0.75]) }
   p.crown = crown(h, 0.72, 0.3, 6, shine('#ffe08a', 0.7), 0.25)
-  p.gear = g => { p.capeMesh.material = mat(g[0] ? '#4f9a4a' : '#b8402f', g[0] ? 0.15 : 0); p.horns.visible = !!g[1]; p.blade.material = g[2] ? shine('#ffab40', 0.9) : mat('#dfe8ee', 0.1, 0.5); p.shield.visible = !!g[3]; p.crown.visible = !!g[4]; p.plume.visible = !g[4] }
+  p.gear = (g, armor, w) => { // g: boss rewards. armor: 1 to 4 steel pieces, 5 to 8 the golden ones. w: weapon
+    piece.forEach((set, k) => { for (const o of set) { o.visible = armor > k; if (!o.userData.plain) o.material = armor > k + 4 ? golden : steel } for (const o of bare[k]) o.visible = armor <= k })
+    p.tunic.material = mat(armor > 1 ? '#2f6f73' : '#9a7448'); p.cape.visible = armor > 1 || !!g[0]; p.capeMesh.material = mat(g[0] ? '#4f9a4a' : '#b8402f', g[0] ? 0.15 : 0)
+    stick.visible = !w; p.held.clear(); if (w) p.held.add(weapon(w))
+    p.horns.visible = !!g[1]; p.shield.visible = !!g[3]; p.crown.visible = !!g[4]; p.plume.visible = armor > 3 && !g[4]
+  }
   return p
+}
+export function weapon({ type, color }) { // held by the bottom, pointing along z
+  const g = new T.Group(), c = mat(color, 0.45, 0.2), wood = '#6b4a30', turn = [Math.PI / 2, 0, 0], pole = l => add(g, 'tube', wood, [0, 0, l / 2 - 0.1], [0.05, l, 0.05], turn)
+  if (type == 'SWORD') { add(g, 'box', c, [0, 0, 0.68], [0.17, 0.06, 1.1]); add(g, 'cone', c, [0, 0, 1.3], [0.1, 0.2, 0.04], turn); add(g, 'box', gold(), [0, 0, 0.12], [0.42, 0.1, 0.1]) }
+  if (type == 'HAMMER') { pole(1.1); add(g, 'box', c, [0, 0, 1], [0.38, 0.72, 0.38]); for (const k of [-1, 1]) add(g, 'box', gold(), [0, k * 0.3, 1], [0.42, 0.08, 0.42]) }
+  if (type == 'AXE') { pole(1.2); for (const k of [-1, 1]) add(g, 'cone', c, [0, k * 0.24, 0.92], [0.09, 0.42, 0.38], [k < 0 ? 0 : Math.PI, 0, 0]); add(g, 'ball', gold(), [0, 0, 1.13], 0.09) }
+  if (type == 'SPEAR') { pole(1.6); add(g, 'cone', c, [0, 0, 1.7], [0.16, 0.55, 0.07], turn); add(g, 'ball', gold(), [0, 0, 1.42], 0.1) }
+  if (type == 'WAND') { pole(0.9); for (let i = 0; i < 5; i++) { const a = i * 1.2566; add(g, 'cone', c, [Math.sin(a) * 0.16, 0, 1 + Math.cos(a) * 0.16], [0.12, 0.3, 0.08], [Math.PI / 2, 0, -a]) } const l = glow(color, 1, 0.6); l.position.z = 1; g.add(l) }
+  if (type == 'LOLLIPOP') { add(g, 'tube', '#ffffff', [0, 0, 0.4], [0.045, 1, 0.045], turn); add(g, 'tube', c, [0, 0, 1.1], [0.36, 0.13, 0.36], [0, 0, Math.PI / 2]); for (const k of [-1, 1]) add(g, 'hoop', '#ffffff', [k * 0.06, 0, 1.1], [0.2, 0.2, 0.3], [0, Math.PI / 2, 0]) }
+  return g
+}
+export function armorPiece(k) { // one piece on its own, for floating out of a chest
+  const g = new T.Group(), m = mat('#a9b8c4', 0.1, 0.55), parts = []
+  const a = (...q) => parts.push(add(g, ...q))
+  if (k == 0) for (const s of [-1, 1]) { a('ball', m, [s * 0.24, -0.15, 0.08], [0.2, 0.15, 0.29]); a('tube', m, [s * 0.24, 0.08, -0.03], [0.16, 0.36, 0.16]) }
+  if (k == 1) { a('ball', m, [0, 0, 0], [0.42, 0.42, 0.3]); for (const s of [-1, 1]) a('ball', m, [s * 0.42, 0.26, 0], 0.18) }
+  if (k == 2) for (const s of [-1, 1]) { a('ball', m, [s * 0.25, 0.12, 0], 0.18); a('pole', m, [s * 0.25, -0.12, 0], [0.18, 0.28, 0.18]) }
+  if (k == 3) { a('ball', m, [0, 0, 0], 0.45); add(g, 'box', '#131c26', [0, -0.03, 0.35], [0.55, 0.18, 0.2]); add(g, 'cone', '#e2703a', [0, 0.55, -0.1], [0.12, 0.45, 0.18]) }
+  g.shiny = yes => { for (const o of parts) o.material = yes ? mat('#f0b93a', 0.4, 0.5) : m }
+  return g
 }
 
 function biped(o) { // about 4 tall
