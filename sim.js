@@ -2,7 +2,9 @@
 // ---------- tuning ----------
 export const WIND = 1.2, REACH = 7              // seconds a boss takes to attack; how far away a press can bonk something
 const SPEED = 5.5, GAP = 13, BUNCH = 4.5, SPOTLIGHT = 1.8, IDLE = 25, CHARGE = 4, BLAST = 3 // every 5th hit is a big ember blast
-export const HIT = { foe: 0.45, gap: 0.9, mini: 0.6, boss: 0.6, blast: 1 }, OPEN = { chest: 1.1, door: 1.6 }
+export const HIT = { foe: 0.45, gap: 0.9, mini: 0.6, boss: 0.6, blast: 1 }, OPEN = { chest: 1.8, door: 1.6 }
+// Chests take turns: a giant knight, a buddy who fights too, super speed.
+export const PRIZES = ['giant', 'buddy', 'zoom'], POWER = 14
 export const INTRO = 4.5, PHASE = 5, WIN = { mini: 3, boss: 8 }, GO = 0.9
 export const STOP = { foe: 1.8, gap: 2.6, chest: 1.7, door: 4.5, mini: 5.5, boss: 7.5, camp: 1.9 }
 
@@ -58,7 +60,7 @@ function encounters(r, l, won) {
 
 export function newGame(save = {}) {
   const five = (a, top) => Array.from({ length: 5 }, (_, i) => Math.max(0, Math.min(top, Number(a?.[i]) || 0)))
-  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, hits: 0, turns: 0, dash: 0, again: false, idle: 0, cd: 0, sel: 0,
+  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, hits: 0, turns: 0, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, finds: rnd(3), idle: 0, cd: 0, sel: 0,
     prog: five(save.prog, 3), gear: five(save.gear, 1), sel0: 0 }
   const ev = [], emit = (type, data) => ev.push({ type, ...data })
   const go = m => { s.mode = m; s.t = 0 }
@@ -75,14 +77,16 @@ export function newGame(save = {}) {
     const blast = !!b && s.charge >= CHARGE
     s.beat = { st: 'hit', t: 0, atk: move(b), from: s.d, blast, dur: HIT[blast ? 'blast' : e.type], move: ['leap', 'spin', 'dash'][s.hits % 3] }
     s.hits++
-    if (b) { s.hp = Math.max(0, s.hp - (blast ? BLAST : 1)); s.charge = blast ? 0 : s.charge + 1 }
+    if (b) { s.hp = Math.max(0, s.hp - (blast ? BLAST : 1) - (s.giant ? 1 : 0) - (s.buddies ? 1 : 0)); s.charge = blast ? 0 : s.charge + 1 }
     emit('hit', { blast, foe: !!b, n: s.hits })
   }
   function start(r, l) {
-    Object.assign(s, { region: r, level: l, d: 0, i: 0, enc: encounters(r, l, embers()), beat: null, phase: 0, charge: 0, dash: 0, again: false, cd: 0 })
+    Object.assign(s, { region: r, level: l, d: 0, i: 0, enc: encounters(r, l, embers()), beat: null, phase: 0, charge: 0, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, cd: 0 })
     go('walk'); emit('level')
   }
-  function next() { s.enc[s.i].done = true; s.i++; s.beat = null; go('walk') }
+  function next() {
+    s.enc[s.i].done = true; s.i++; while (s.giant && s.beat && s.enc[s.i].type == 'foe' && s.enc[s.i].row > 1) s.enc[s.i++].done = true // a giant bonks the whole row
+    s.beat = null; go('walk') }
   function finish() { // level done: remember it
     if (s.region < LAST) { s.prog[s.region] = Math.max(s.prog[s.region], s.level + 1); if (s.level == 2) s.gear[s.region] = 1 }
     emit('save')
@@ -99,7 +103,7 @@ export function newGame(save = {}) {
     const m = s.mode, e = s.enc[s.i]
     if (m == 'title') { if (s.t > 0.5) { go('map'); emit('map') } }
     else if (m == 'map') { if (s.t > 0.6) { go('go'); emit('chosen') } }
-    else if (m == 'wait') { s.t = 0; s.mode = 'open'; emit('open', { what: e.type }) }
+    else if (m == 'wait') { s.t = 0; s.mode = 'open'; emit('open', { what: e.type }); if (e.type == 'chest') { s.prize = PRIZES[s.finds++ % 3]; emit('prize', { prize: s.prize }) } }
     else if (m == 'camp') { if (s.t > 1.2) { s.sel = s.region; go('go'); emit('chosen') } }
     else if (m == 'end') { if (s.t > 10) { s.prog = [0, 0, 0, 0, 0]; emit('save'); go('title'); emit('title') } } // a new quest, same shiny gear
     else if (m == 'walk') { // close enough? go for it. Otherwise dash ahead
@@ -114,20 +118,21 @@ export function newGame(save = {}) {
   function step(dt) {
     s.t += dt; s.idle += dt; s.cd = Math.max(0, s.cd - dt)
     const e = s.enc[s.i]
+    if (s.mode == 'walk' || s.mode == 'beat') { s.giant = Math.max(0, s.giant - dt); s.zoom = Math.max(0, s.zoom - dt) }
     if (s.mode == 'map') {
       const n = open(), k = Math.floor(s.t / SPOTLIGHT) % n.length
       if (n[k] != s.sel) { s.sel = n[k]; emit('tick', { i: s.sel }) }
     } else if (s.mode == 'go') { if (s.t > GO) start(s.sel, s.sel == LAST ? 0 : s.prog[s.sel]) }
     else if (s.mode == 'walk') {
       if (s.again && (e.type == 'foe' || e.type == 'gap') && e.d - s.d < REACH) return strike()
-      s.dash = Math.max(0, s.dash - dt); s.d = Math.max(s.d, Math.min(s.d + SPEED * (s.dash ? 1.9 : 1) * dt, e.d - STOP[e.type]))
+      s.dash = Math.max(0, s.dash - dt); s.d = Math.max(s.d, Math.min(s.d + SPEED * (s.dash ? 1.9 : 1) * (s.zoom ? 1.7 : 1) * dt, e.d - STOP[e.type]))
       if (s.d >= e.d - STOP[e.type]) {
         if (e.type == 'chest' || e.type == 'door') go('wait')
         else if (e.type == 'camp') { finish(); go('camp'); emit('camp') }
         else if (foe()) { s.phase = s.charge = 0; s.hp = s.total = foe().hits[0]; go('intro'); emit('intro') }
         else { go('beat'); beat('ready') }
       }
-    } else if (s.mode == 'open') { if (s.t > OPEN[e.type]) next() }
+    } else if (s.mode == 'open') { if (s.t > OPEN[e.type]) { if (e.type == 'chest') { if (s.prize == 'buddy') s.buddies = Math.min(3, s.buddies + 1); else s[s.prize] = POWER } next() } }
     else if (s.mode == 'intro') { if (s.t > INTRO) { go('beat'); beat('wind') } }
     else if (s.mode == 'phase') { if (s.t > PHASE) { go('beat'); beat('wind') } }
     else if (s.mode == 'win') {

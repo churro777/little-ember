@@ -41,14 +41,22 @@ const wave = new T.Mesh(new T.TorusGeometry(1, 0.05, 6, 48), fxMat('#ffd58a')); 
 const gust = new T.Mesh(new T.TorusGeometry(2.2, 0.16, 6, 28, PI), fxMat('#ffe9b8')); gust.rotation.x = PI / 2
 const orb = new T.Group(); add(orb, 'ball', mat('#ffd27a', 2), [0, 0, 0], 0.32); orb.add(glow('#ffbe55', 2.6)); scene.add(wave, gust, orb)
 
+// what pops out of a chest: a mushroom that makes you big, or a star that makes you fast (a buddy just hops out)
+const prizes = { giant: new T.Group(), zoom: new T.Group() }
+add(prizes.giant, 'tube', '#fff1d6', [0, 0, 0], [0.17, 0.4, 0.17]); add(prizes.giant, 'dome', '#d8402f', [0, 0.15, 0], [0.46, 0.38, 0.46]); for (let i = 0; i < 5; i++) add(prizes.giant, 'ball', '#ffffff', [sin(i * 1.26) * 0.32, 0.38, cos(i * 1.26) * 0.32], 0.08)
+for (let i = 0; i < 5; i++) { const a = i * 1.2566; add(prizes.zoom, 'cone', mat('#ffd34d', 1), [sin(a) * 0.25, cos(a) * 0.25, 0], [0.19, 0.42, 0.13], [0, 0, -a]) } add(prizes.zoom, 'ball', mat('#ffd34d', 1), [0, 0, 0], [0.22, 0.22, 0.13])
+for (const p of Object.values(prizes)) { p.add(glow('#ffd27a', 2.4, 0.5)); p.visible = false; scene.add(p) }
+const PRIZE = { giant: 'GIANT KNIGHT', buddy: 'NEW BUDDY', zoom: 'SUPER SPEED' }
+let buds = [], heroSize = 1, trail = 0
+
 // ---------- levels ----------
 let level = null, map = null, foes = [], friends = [], boss = null, clock = 0, walked = 0, hop = 0, bannerT = 0, bossScale = 1
 const KINDS = REGIONS.slice(0, LAST).map(r => r.boss.kind)
 const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.75, dragon: 1.85, lion: 1.8, king: 1.75 }
 const pos = new T.Vector3(), look = new T.Vector3(), camAt = new T.Vector3(), camTo = new T.Vector3(), v3 = new T.Vector3()
 function clear() {
-  for (const f of [...foes, ...friends, ...(boss?.pals || []), boss]) if (f) scene.remove(f.root)
-  foes = []; friends = []; boss = null
+  for (const f of [...foes, ...friends, ...buds, ...(boss?.pals || []), boss]) if (f) scene.remove(f.root)
+  foes = []; friends = []; buds = []; heroSize = 1; boss = null
   if (level) { scene.remove(level.group); level.dispose(); level = null } if (map) { scene.remove(map.group); map.dispose(); map = null }
 }
 function addFriend(kind, x, z, size = 0.55) { const f = creature(kind); f.root.scale.setScalar(size); f.root.position.set(x, 0, z); f.home = f.root.position.clone(); scene.add(f.root); friends.push(f); return f }
@@ -82,6 +90,7 @@ function on(e) {
   else if (e.type == 'wind') sfx.wind()
   else if (e.type == 'hit') sfx.hit(e.n, e.foe, e.blast)
   else if (e.type == 'open') sfx.open()
+  else if (e.type == 'prize') { banner(PRIZE[e.prize], 2); if (e.prize == 'buddy' && buds.length < 3) { const f = puff(s.region, { hat: 5, color: ['#ffd166', '#ff9ec4', '#8fe0ff'][buds.length] }); f.root.position.set(0, 0.6, -s.enc[s.i].d); f.hop = 1; scene.add(f.root); buds.push(f) } }
   else if (e.type == 'intro') sfx.intro()
   else if (e.type == 'phase') { sfx.phase(); sky.look(s.region, s.phase * 0.5); burst(boss.root.position, 40, 6, 2)
     if (s.region == LAST && s.phase == 2) KINDS.forEach((k, i) => addFriend(k, [-4.2, 4.2, -6.8, 6.8, 9][i], -s.d - [0, 0, 1.5, 1.5, 3][i], 0.5)) }
@@ -177,7 +186,24 @@ function actMinion(f, dt) {
     if (move == 5) { x = sin(t * 3) * 0.8 * clamp(near / 6); turn = sin(t * 3) * 0.5 } // sneaky zigzag
     f.legs.forEach((l, i) => { l.rotation.x = sin(t * 12 + i * PI) * 0.7 })
   }
-  r.position.set(s.enc[f.i].x + x * 0.6, y, min(-d + run * 2.6, -s.d - 1.5 - (d - s.d > 3 ? 0.4 : 0)) + (mine ? bump() * 0.7 : 0)); r.rotation.y = turn
+  r.position.set(s.enc[f.i].x + x * 0.6, y, min(-d + run * 2.6, -s.d - 1.5 * heroSize - (d - s.d > 3 ? 0.4 : 0)) + (mine ? bump() * 0.7 : 0)); r.rotation.y = turn
+}
+function actPrizes(dt) {
+  const e = s.enc[s.i], opening = s.mode == 'open' && e.type == 'chest', b = s.beat, q = s.t / OPEN.chest
+  for (const k in prizes) { // floats up out of the chest, then into the knight
+    const p = prizes[k]; if (!(p.visible = opening && s.prize == k && q > 0.2)) continue
+    const up = ease((q - 0.2) / 0.3), into = ease((q - 0.7) / 0.3); p.position.set(0, mix(0.5, 2.3, up) - into * 1.2, mix(-e.d, -s.d, into)); p.rotation.y = clock * 2; p.scale.setScalar(0.4 + up * 0.8 - into * 0.6)
+  }
+  heroSize += ((s.giant ? 2 : 1) - heroSize) * (1 - exp(-5 * dt)); hero.root.scale.setScalar(heroSize)
+  if (s.zoom && s.mode == 'walk' && (trail += dt) > 0.07) { trail = 0; burst(v3.copy(hero.root.position).setY(0.4), 1, 1) }
+  buds.forEach((f, i) => { // buddies trot along and jump in on every bonk
+    const r = f.root, hit = s.mode == 'beat' && b.st == 'hit' ? sin(PI * clamp(b.t / b.dur)) : 0, run = s.mode == 'walk', side = [1.3, -1.3, 0][i] * heroSize
+    actCreature(f, dt, 0.62, null, 0); f.hop = max(0, (f.hop || 0) - dt / 1.3)
+    const reach = game.foe() ? STOP[e.type] - 2 : 1.2
+    f.at = f.at || r.position.clone(); f.at.lerp(v3.set(side, 0, -s.d + (i == 2 ? 1.9 : 0.7)), 1 - exp(-(f.hop ? 2.5 : 9) * dt))
+    r.position.set(f.at.x, abs(sin(clock * (run ? 9 : 3) + i)) * (run ? 0.3 : 0.12) + sin(PI * f.hop) * 1.8 + hit * 1.3, f.at.z - hit * reach); r.rotation.y = PI
+    if (run) f.legs.forEach((l, k) => { l.rotation.x = sin(clock * 12 + k * PI) * 0.7 })
+  })
 }
 function actLevel(dt) {
   const b = s.beat, e = s.enc[s.i], foe = game.foe(), m = s.mode
@@ -216,6 +242,7 @@ function actLevel(dt) {
     else if (orb.visible) { orb.position.set((1 - q) * (boss.x + 1.5 * size), mix(from, 0.8, q) + sin(PI * q) * 1.2, mix(-boss.d + zz, -s.d + 1, q)); orb.scale.setScalar(ease(b.t / 0.8) * 1.5) }
   } else wave.visible = gust.visible = orb.visible = false
   if (boss) actPals(dt)
+  actPrizes(dt)
   friends.forEach((f, i) => {
     if (m == 'end') { f.home.set((i - 2) * 2.7 + (i > 1 ? 0.7 : -0.7), 0, -s.d + 1.6 - abs(i - 2) * 0.9); if (i == 2) f.home.set(-2.7, 0, -s.d - 2.4) }
     const turn = b?.st == 'hit' && (s.hits - 1) % 5 == i ? sin(PI * clamp(b.t / b.dur)) : 0
@@ -223,7 +250,7 @@ function actLevel(dt) {
     f.root.position.lerp(v3.copy(f.home), 1 - exp(-2 * dt)); f.root.position.y = abs(sin(clock * 2.4 + i)) * 0.25 + turn * 1.6; if (turn) f.root.position.z = f.home.z - turn * 5
   })
   s.enc.forEach((q, i) => {
-    if (q.type == 'chest') level.chest(i, i < s.i ? 1 : i == s.i && m == 'open' ? clamp(s.t / OPEN.chest) : 0)
+    if (q.type == 'chest') level.chest(i, i < s.i ? 1 : i == s.i && m == 'open' ? clamp(s.t / 1.1) * (s.t < 1.3 ? 0.7 : 0.7 + 0.3 * ease((s.t - 1.3) / 0.4)) : 0)
     if (q.type == 'door') level.door(i < s.i ? 1 : i == s.i && m == 'open' ? ease(s.t / 1.5) : 0)
   })
   if (m == 'open' && e.type == 'chest' && s.t > 0.4 && !e.pop) { e.pop = 1; burst(v3.set(0, 0.8, -e.d), 24, 2.4) }
@@ -248,7 +275,7 @@ function camera(dt, k = 1) {
     if (m == 'win') { const a = 0.3 - ease(s.t / 6) * 2.5, w = ease(s.t / 1.8); camAt.set(sin(a) * mix(13, 7, w), 3, z - 1 + cos(a) * mix(13, 7, w)); camTo.set(0.8, mix(3, 1.4, w), z - mix(D * 0.6, 1.2, w)); q = 1.3 }
     else { const len = m == 'intro' ? INTRO : PHASE, p = ease(s.t / (len - 0.8)), turn = m == 'intro' ? PI * 0.8 : 2 * PI, a = 0.25 + turn * (1 - p) * CALM, R = mix(mini ? 8 : 12, D + 7.5, p); camAt.set(sin(a) * R, mix(1.6, 3.6, p) + sin(PI * p) * 3 * big, -boss.d + cos(a) * R); camTo.set(0, mix(4.4 * big * (mini ? 0.9 : 1.2), mini ? 1.9 : 3.8, p), -boss.d + p * D * 0.35); q = 3 }
   } else if (foe) { const a = 0.32 + sin(clock * 0.22) * 0.28 * CALM, mini = e.type == 'mini'; const R = mini ? 7.6 : 9.6; camAt.set(sin(a) * R, 3, z + cos(a) * R); camTo.set(0, mini ? 1.5 : 2.9 + s.phase * 0.45, z - STOP[e.type] * 0.6) }
-  else { camAt.set(3 + sin(clock * 0.15) * 1.2 * CALM, 2.7, z + 6.4); camTo.set(0, 1.35, z - 3.5) }
+  else { const g = 1 + (heroSize - 1) * 0.45; camAt.set((3 + sin(clock * 0.15) * 1.2 * CALM) * g, 2.7 * g, z + 6.4 * g); camTo.set(0, 1.35 * g, z - 3.5) }
   if (level) camAt.y = max(camAt.y, level.heightAt(camAt.x, camAt.z) + 1.2)
   if (!k) return
   const f = 1 - exp(-q * dt); cam.position.lerp(camAt, f); look.lerp(camTo, f); cam.lookAt(look)

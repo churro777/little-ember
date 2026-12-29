@@ -2,11 +2,12 @@
 import assert from 'node:assert'
 import { newGame, wildBoss, REGIONS } from './sim.js'
 function play(every, quit) { // quit: reload from the save after every level
-  let g = newGame(), next = 0, t = 0; const seen = new Set(), levels = []; let at = 0
+  let g = newGame(), next = 0, t = 0; const prizes = new Set(); const seen = new Set(), levels = []; let at = 0
   for (; t < 3 * 3600; t += 1 / 60) {
     if (t >= next) { g.press(); next = t + every }
     g.step(1 / 60)
     for (const e of g.ev.splice(0)) {
+      if (e.type == 'prize') prizes.add(e.prize)
       if (e.type == 'level') at = t
       if (e.type == 'win') seen.add(g.foe().name.replace(/ AND PALS?$/, ''))
       if (e.type == 'save') {
@@ -18,7 +19,7 @@ function play(every, quit) { // quit: reload from the save after every level
     if (g.s.mode == 'end') break
   }
   assert.equal(g.s.mode, 'end', `stuck, pressing every ${every}s, at ${JSON.stringify(g.s)}`)
-  for (const r of REGIONS) for (const b of [r.mini, r.boss]) assert(!b || seen.has(b.name)); assert(seen.size > 11); assert.equal(levels.length, 16); assert.deepEqual(g.s.gear, [1, 1, 1, 1, 1])
+  for (const r of REGIONS) for (const b of [r.mini, r.boss]) assert(!b || seen.has(b.name)); assert(seen.size > 11); assert.equal(prizes.size, 3); assert.equal(levels.length, 16); assert.deepEqual(g.s.gear, [1, 1, 1, 1, 1])
   console.log(`press every ${every}s`, quit ? '(quitting a lot)' : '', `whole quest ${(t / 60).toFixed(0)} min, levels ${(Math.min(...levels) / 60).toFixed(1)} to ${(Math.max(...levels) / 60).toFixed(1)} min`)
 }
 play(0.12); play(0.4); play(0.4, true); play(1); play(3.1); play(7)
