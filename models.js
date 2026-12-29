@@ -56,6 +56,9 @@ export function knight() { // a small kid in a tunic with a stick, who finds arm
   for (const k of [-1, 1]) { p.eyes.push(off(3, add(h, 'ball', '#2a1c14', [k * 0.15, 0.32, 0.38], [0.06, 0.08, 0.04]))); off(3, add(h, 'ball', skin, [k * 0.42, 0.32, 0], 0.09)) }
   on(3, add(h, 'ball', steel, [0, 0.36, 0], [0.47, 0.46, 0.46])); on(3, add(h, 'box', mat('#131c26'), [0, 0.33, 0.36], [0.56, 0.2, 0.2]), 1); on(3, add(h, 'box', gold(), [0, 0.52, 0.02], [0.07, 0.62, 0.92]), 1)
   for (const k of [-1, 1]) p.eyes.push(on(3, add(h, 'ball', shine('#ffd98a', 2), [k * 0.13, 0.33, 0.47], [0.065, 0.085, 0.04]), 1))
+  p.ow = group(h); p.ow.visible = false // a big "> <" face, and an open mouth
+  for (const k of [-1, 1]) for (const j of [-1, 1]) { off(3, add(p.ow, 'box', '#2a1c14', [k * 0.18, 0.33 + j * 0.045, 0.42], [0.2, 0.05, 0.05], [0, 0, k * j * 0.5])); on(3, add(p.ow, 'box', shine('#ffd98a', 2), [k * 0.15, 0.33 + j * 0.04, 0.48], [0.17, 0.045, 0.04], [0, 0, k * j * 0.5]), 1) }
+  off(3, add(p.ow, 'ball', '#5a2018', [0, 0.14, 0.36], [0.1, 0.09, 0.05]))
   p.plume = add(h, 'cone', '#e2703a', [0, 0.92, -0.16], [0.13, 0.5, 0.2], [-0.5, 0, 0])
   for (const k of [-1, 1]) {
     const a = group(b, k * 0.36, 0.82); add(a, 'tube', skin, [0, -0.2, 0], [0.08, 0.35, 0.08]); off(2, add(a, 'ball', skin, [0, -0.38, 0], 0.095)); p[k > 0 ? 'armL' : 'armR'] = a

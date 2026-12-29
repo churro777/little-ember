@@ -43,7 +43,7 @@ for (let r = 0; r < 6; r++) { // every region's minions stay in range, and hardl
 { // baddies do land hits, only for show: the knight always has life left, and it comes back
   const g = newGame(); g.start(0, 2); g.s.i = g.s.enc.length - 1; g.s.d = g.s.enc.at(-1).d - 9
   let hits = 0, low = 1, big = 0, winds = 0; for (let i = 0; i < 60 * 200; i++) { g.s.idle = 0; g.step(1 / 60); for (const e of g.ev.splice(0)) { hits += e.type == 'ouch'; big += !!e.big; winds += e.type == 'wind' } low = Math.min(low, g.s.life) }
-  assert(Math.abs(big / winds - 2 / 3) < 0.05, `${big} of ${winds} land`); assert(hits > 10); assert(low < 1 && low >= 0.2); g.s.idle = 99; for (let i = 0; i < 60 * 40; i++) { g.s.idle = 99; g.step(1 / 60) } assert.equal(g.s.life, 1)
+  assert(Math.abs(big / winds - 2 / 3) < 0.05, `${big} of ${winds} land`); assert(hits > 10); assert(low < 0.6 && low >= 0.1); g.s.idle = 99; for (let i = 0; i < 60 * 40; i++) { g.s.idle = 99; g.step(1 / 60) } assert.equal(g.s.life, 1)
 }
 { // a waiting knight is nipped by the whole gang in turn
   const g = newGame(); g.start(0, 0); const n = g.s.enc[0].n, who = []; assert(n > 1)

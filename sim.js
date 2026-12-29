@@ -1,5 +1,6 @@
 // The rules of the game. No drawing or sound in here, so test.mjs can play it without a screen.
 // ---------- tuning ----------
+export const DOWN = 3.2 // seconds a big hit keeps the knight down
 export const WIND = 1.2, REACH = 7              // seconds a boss takes to attack; how far away a press can bonk something
 const SPEED = 5.5, GAP = 13, BUNCH = 4.5, SPOTLIGHT = 1.8, IDLE = 25, CHARGE = 4, BLAST = 3 // every 5th hit is a big ember blast
 export const HIT = { foe: 0.45, gap: 0.9, mini: 0.6, boss: 0.6, blast: 1 }, OPEN = { chest: 1.8, door: 1.6 }
@@ -75,7 +76,7 @@ function encounters(r, l, won) {
 
 export function newGame(save = {}) {
   const five = (a, top) => Array.from({ length: 5 }, (_, i) => Math.max(0, Math.min(top, Number(a?.[i]) || 0)))
-  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, pals: 0, hits: 0, aids: 0, turns: 0, bouts: 0, dodged: false, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, life: 1, idle: 0, cd: 0, sel: 0,
+  const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, pals: 0, hits: 0, aids: 0, turns: 0, bouts: 0, dodged: false, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, life: 1, ache: 0, idle: 0, cd: 0, sel: 0,
     prog: five(save.prog, 3), gear: five(save.gear, 1), gold: Math.max(0, Math.floor(Number(save.gold)) || 0), armor: Math.max(0, Math.min(8, Math.floor(Number(save.armor)) || 0)), weapon: WEAPONS.includes(save.weapon?.type) && /^#[0-9a-f]{6}$/.test(save.weapon.color) ? save.weapon : null }
   const ev = [], emit = (type, data) => ev.push({ type, ...data })
   const pay = (n, from) => { s.gold += n; emit('gold', { n, from }) } // gold is just for the joy of it
@@ -96,7 +97,7 @@ export function newGame(save = {}) {
   const move = b => b && b.atk[s.turns % (b.hits.length > 1 ? s.phase + 1 : b.atk.length)]
   const beat = (st, quick) => { if (st == 'wind') s.turns++; s.beat = { st, t: quick ? WIND - QUICK : 0, atk: move(foe()) }; if (st == 'wind') { s.beat.lands = s.turns % 3 != Math.floor(s.turns / 3) % 3; s.beat.ice = !!s.gear[3] && s.beat.lands && s.turns % 2 == 0; emit('wind') } } // two of three land; the knight rolls clear of the rest
   // Just for show: getting hit knocks the knight back and dips its bar, which never runs out and grows back.
-  const ouch = (big, k = 0) => { if (big && s.beat.ice) return emit('bounce'); s.life = Math.max(0.2, s.life - (big ? 0.25 : 0.08) * (1 - 0.25 * wears(1))); emit('ouch', { big, k }) } // k: which minion
+  const ouch = (big, k = 0) => { if (big && s.beat.ice) return emit('bounce'); s.life = Math.max(0.1, s.life * (1 - (big ? 0.5 : 0.12) * (1 - 0.12 * wears(1)))); s.ache = 3.4; emit('ouch', { big, k }) } // k: which minion
   // Now and then a baddie dodges or blocks. Never twice running, never the first hit on a boss, never a blast. It still charges the blast.
   const sly = (e, b, blast) => !blast && !s.giant && !s.dodged && (b ? !s.pals && s.bouts > 0 && chance(0.15 + 0.03 * hard() + 0.05 * s.phase)
     : e.type == 'foe' && hard() > 1 && !e.sly && e.d - s.d < STOP.foe + 0.5 && chance(0.25))
@@ -161,7 +162,7 @@ export function newGame(save = {}) {
     }
   }
   function step(dt) {
-    s.t += dt; s.idle += dt; s.life = Math.min(1, s.life + dt * 0.05 * (1 + wears(3))); s.cd = Math.max(0, s.cd - dt)
+    s.t += dt; s.idle += dt; if ((s.ache -= dt) <= 0) s.life = Math.min(1, s.life + dt * 0.05 * (1 + wears(3))); s.cd = Math.max(0, s.cd - dt)
     const e = s.enc[s.i]
     if (s.mode == 'walk' || s.mode == 'beat') { s.giant = Math.max(0, s.giant - dt); s.zoom = Math.max(0, s.zoom - dt) }
     if (s.mode == 'map') {
@@ -190,7 +191,7 @@ export function newGame(save = {}) {
       if (b.st == 'wind' && b.lands && was < WIND && b.t >= WIND) ouch(true)
       const nip = nips(s); if (nip && nip.t >= BUMP && nip.t - dt < BUMP) ouch(false, nip.k) // minions get their bonks in too
       if (b.st == 'ready') { if (s.again) strike(); else if (foe() && b.t > 1.5 - 0.2 * s.phase && s.idle < IDLE) beat('wind') } // bosses get bored waiting
-      else if (b.st == 'wind') { if (b.t > WIND + 0.4) { if (s.phase == 2 && !b.combo && chance(0.15 + 0.07 * hard())) { beat('wind', true); s.beat.combo = true } else beat('ready') } } // one-two! in the last round
+      else if (b.st == 'wind') { if (b.t > WIND + (b.lands && !b.ice ? DOWN : 0.4)) { if (s.phase == 2 && !b.combo && chance(0.15 + 0.07 * hard())) { beat('wind', true); s.beat.combo = true } else beat('ready') } } // one-two! in the last round
       else {
         const p = Math.min(1, b.t / b.dur)
         if (e.type == 'gap') s.d = b.from + (e.d + STOP.gap - b.from) * p

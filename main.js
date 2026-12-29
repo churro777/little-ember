@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { newGame, minion, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP, nips } from './sim.js'
+import { newGame, minion, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP, DOWN, nips } from './sim.js'
 import { knight, armorPiece, weapon, form, grown, CHANGE, blade, moonball, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { audio, music, sfx, sleep } from './sound.js'
@@ -75,15 +75,19 @@ const prizes = { giant: new T.Group(), zoom: new T.Group() }
 add(prizes.giant, 'tube', '#fff1d6', [0, 0, 0], [0.17, 0.4, 0.17]); add(prizes.giant, 'dome', '#d8402f', [0, 0.15, 0], [0.46, 0.38, 0.46]); for (let i = 0; i < 5; i++) add(prizes.giant, 'ball', '#ffffff', [sin(i * 1.26) * 0.32, 0.38, cos(i * 1.26) * 0.32], 0.08)
 for (let i = 0; i < 5; i++) { const a = i * 1.2566; add(prizes.zoom, 'cone', mat('#ffd34d', 1), [sin(a) * 0.25, cos(a) * 0.25, 0], [0.19, 0.42, 0.13], [0, 0, -a]) } add(prizes.zoom, 'ball', mat('#ffd34d', 1), [0, 0, 0], [0.22, 0.22, 0.13])
 // little stars that circle a dizzy knight's head
-const stars = new T.Group(); for (let i = 0; i < 4; i++) { const c = prizes.zoom.clone(); c.scale.setScalar(0.3); c.position.set(sin(i * PI / 2) * 0.62, 0, cos(i * PI / 2) * 0.62); stars.add(c) } stars.visible = false; hero.root.add(stars)
+const stars = new T.Group(); for (let i = 0; i < 4; i++) { const c = prizes.zoom.clone(); c.scale.setScalar(0.3); c.position.set(sin(i * PI / 2) * 0.62, 0, cos(i * PI / 2) * 0.62); stars.add(c) } stars.visible = false; scene.add(stars)
 ARMOR.forEach((_, k) => { prizes['armor' + k] = armorPiece(k) })
 for (const p of Object.values(prizes)) { p.add(glow('#ffd27a', 2.4, 0.5)); p.visible = false; scene.add(p) }
 const props = { moon: moonball(), sword: blade() }; for (const k in props) { props[k].visible = false; scene.add(props[k]) }
 // the old skin breaking off: pieces sit on the body, then tumble to the ground
 const chunkMat = new T.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }), chunks = Array.from({ length: 26 }, () => { const c = add(scene, 'rock', chunkMat, [0, -9, 0], 1); c.visible = false; c.v = new T.Vector3(); return c })
 function smash(p) { // a big hit: bits of ground hop up, and dust
-  chunkMat.color.set('#9a8a72'); burst(v3.copy(p).setY(0.3), 26, 2.8, 2.6, DUST)
-  chunks.slice(0, 14).forEach((c, i) => { const a = i * 2.4; c.l = 1 + i % 3 * 0.2; c.r = 0.1 + i % 3 * 0.05; c.position.set(p.x + sin(a) * 0.5, 0.2, p.z + cos(a) * 0.5); c.v.set(sin(a) * (1.8 + i % 4 * 0.5), 3 + i % 3, cos(a) * (1.8 + i % 4 * 0.5)) })
+  chunkMat.color.set('#6b5a45'); burst(v3.copy(p).setY(0.3), 40, 4, 3.5, DUST); dusty = 0; clouds.forEach((c, i) => { const a = i * 0.7; c.position.set(p.x + sin(a), 0.4, p.z + cos(a)); c.rotation.set(a, i, 0) })
+  chunks.forEach((c, i) => { const a = i * 2.4; c.l = 1.8 + i % 3 * 0.3; c.r = 0.14 + i % 4 * 0.09; c.position.set(p.x + sin(a) * 0.5, 0.2, p.z + cos(a) * 0.5); c.v.set(sin(a) * (2.5 + i % 4 * 0.9), 4.5 + i % 3 * 1.5, cos(a) * (2.5 + i % 4 * 0.9)) })
+}
+let dusty = 9; const clouds = Array.from({ length: 9 }, () => { const c = add(scene, 'rock', new T.MeshStandardMaterial({ color: '#d8c6a2', transparent: true, depthWrite: false, roughness: 1 }), [0, -9, 0], 1); c.castShadow = false; return c })
+function actDust(dt) { // clouds roll out from where a big hit landed
+  dusty += dt; const q = dusty / 1.5; for (const c of clouds) { if (!(c.visible = q < 1)) continue; c.scale.setScalar(0.3 + ease(q * 1.6) * 1.1); c.material.opacity = 0.75 * (1 - q); const a = c.rotation.x; c.position.x += sin(a) * dt * 2.4 * (1 - q); c.position.z += cos(a) * dt * 2.4 * (1 - q); c.position.y += dt * 0.5 }
 }
 function shed(dt, spec, size, t0) {
   const on = !!spec?.shed; if (on) chunkMat.color.set(spec.shed)
@@ -145,7 +149,7 @@ function on(e) {
   else if (e.type == 'tick') { if (map) map.select(e.i); sfx.tick(e.i) }
   else if (e.type == 'hop') { hop = 0.45; sfx.hop() }
   else if (e.type == 'ouch') {
-    sfx.ouch(e.big); paleWait = 0.6; if (e.big) { hurt = OOF; hop = 0; still = 0.08; smash(hero.root.position) }
+    sfx.ouch(e.big); paleWait = 1.2; if (e.big) { hurt = DOWN; hop = 0; still = 0.18; smash(hero.root.position) }
     else { const f = game.foe() ? boss?.pals[s.pals - 1 - e.k] : foes.find(q => q.i == s.i + e.k); stag = STAG; stagA = f ? Math.atan2(f.root.position.x, -s.d - f.root.position.z) : 0; burst(v3.copy(hero.root.position).setY(1.1), 7, 2) }
   }
   else if (e.type == 'bounce') { sfx.ice(); sprinkle(v3.copy(hero.root.position).setY(1.2), 14, 2.5, FROST) }
@@ -190,7 +194,7 @@ function actCreature(p, dt, size, beat, far) { // beat: null while just standing
   p.legs.forEach((l, i) => { l.rotation.x = a == 'charge' && arm + strike ? sin(t * 14 + i * PI) * (0.18 * arm + 0.6 * strike) : l.rotation.x * 0.9 })
   p.root.scale.setScalar(size); return fwd
 }
-const OOF = 1.25, STAG = 0.45; let hurt = 0, stag = 0, stagA = 0, still = 0 // seconds left of being knocked down, and of a stagger (from which side); still: the short slow moment as a hit lands
+const ROLL = 0.8, LIE = 1.7, SIT = 2.8, BACK = 2.8, STAG = 0.45; let hurt = 0, stag = 0, stagA = 0, still = 0 // seconds left of being knocked down, and of a stagger (from which side); still: the short slow moment as a hit lands
 // What weapons leave in the air: a glowing arc behind the blade, a ripple where the hammer lands, star bolts, candy sparkles.
 const arcGeo = new T.RingGeometry(1.3, 2.3, 24, 1, PI / 2, 2.2).rotateX(PI / 2), arcFx = new T.Mesh(arcGeo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false }))
 arcGeo.setAttribute('color', new T.Float32BufferAttribute(Array.from({ length: 50 }, (_, i) => [1, 1, 1, (1 - i % 25 / 24) ** 1.5 * (i < 25 ? 0.15 : 1)]).flat(), 4)); arcFx.position.y = 0.8; hero.body.add(arcFx)
@@ -209,9 +213,9 @@ function castStars(b, q, n) { // from the tip of the wand, over in an arc, to wh
 }
 function actHero(dt) {
   const h = hero, r = h.root, b = s.beat, m = s.mode, e = s.enc[s.i], foe = game.foe()
-  // knocked down: tumbles back (0 to 0.4 s), sits seeing stars (to 0.85), hops up and shakes it off. A strike hurries it along.
+  // knocked down: rolls over and over along the ground (to ROLL), lies on one side facing us (to LIE), sits up seeing stars (to SIT), gets up.
   const rush = dt * (b?.st == 'hit' ? 8 : 1); hurt = max(0, hurt - rush); stag = max(0, stag - rush)
-  const ow = hurt && b?.st != 'hit' ? OOF - hurt : 0, flying = ow > 0 && ow < 0.4, sat = ow >= 0.4 && ow < 0.85
+  const ow = hurt && b?.st != 'hit' ? DOWN - hurt : 0, flying = ow > 0 && ow < ROLL, sat = ow >= LIE && ow < SIT
   const walking = (m == 'walk' && !loading) || (e?.type == 'gap' && b?.st == 'hit'), sitting = m == 'camp' || m == 'go' || sat
   hop = max(0, hop - dt); let y = hop ? sin(PI * hop / 0.45) * 0.55 : 0, fwd = 0, side = 0, spin = 0, twist = 0, armR = 0.1, turn = PI, wrist = 0, squash = 1
   arcFx.visible = false; for (const o of bolts) o.visible = false
@@ -250,14 +254,20 @@ function actHero(dt) {
   if (m == 'win' || m == 'end') { y += abs(sin(clock * 2.6)) * 0.22; armR = -2.8; if (s.t > 3 && e?.type == 'boss') turn = PI + 0.9 * sin(clock * 0.4) }
   if (m == 'open') armR = -1.3 * sin(PI * clamp(s.t))
   const reel = sin(PI * stag / STAG); side -= sin(stagA) * reel * 0.6; fwd -= cos(stagA) * reel * 0.6; y += reel * 0.2 // a minion's nip: staggers away from it
-  if (hurt) { const q = OOF - hurt; fwd -= 1.9 * (1 - (1 - clamp(q / 0.4)) ** 2) * (1 - ease((q - 0.85) / 0.4)); y += sin(PI * clamp(q / 0.4)) * 1.1 + sin(PI * clamp((q - 0.4) / 0.15)) * 0.12 + sin(PI * clamp((q - 0.85) / 0.4)) * 0.45 }
-  if (flying) spin = ease(ow / 0.4) * 2 * PI; if (flying || sat) armR = flying ? -2.6 : 0.5
-  h.head.rotation.y = ow > 0.85 ? sin((ow - 0.85) * 30) * 0.5 : 0; h.head.rotation.z = sat ? sin(ow * 12) * 0.16 : 0
-  for (const o of h.eyes) o.scale.y = ow || stag ? 0.025 : 0.08
-  stars.visible = ow > 0.35; if (stars.visible) { stars.position.set(0, sat ? 1.75 : 1.95, 0); stars.rotation.y = clock * 4; stars.scale.setScalar(max(0.001, ease((ow - 0.35) / 0.15) * (1 - ease((ow - 1) / 0.25)))) }
-  r.position.set(side, y, -s.d - fwd); r.rotation.x = cos(stagA) * reel * 0.45 + (sat ? 0.15 : 0); r.rotation.z = sin(stagA) * reel * 0.45; r.rotation.y += (turn - r.rotation.y) * min(1, dt * (b?.st == 'hit' ? 16 : 6))
+  if (hurt) { const t = DOWN - hurt, q = clamp(t / ROLL); if (ow) y = 0; fwd -= BACK * (1 - (1 - q) ** 2) * (1 - ease((t - SIT) / (DOWN - SIT))); y += sin(PI * clamp(q / 0.45)) * 0.9 + sin(PI * clamp((q - 0.45) / 0.3)) * 0.35 + sin(PI * clamp((t - SIT) / (DOWN - SIT))) * 0.4 }
+  if (ow && ow < SIT) armR = flying ? -2.6 : 0.5
+  h.head.rotation.y = 0; h.head.rotation.z = sat ? sin(ow * 6) * 0.25 : 0
+  for (const o of h.eyes) o.scale.y = ow || stag ? 0.001 : 0.08; h.ow.visible = !!(ow || stag)
+  r.position.set(side, y, -s.d - fwd); r.rotation.x = cos(stagA) * reel * 0.45; r.rotation.z = sin(stagA) * reel * 0.45; r.rotation.y += (turn - r.rotation.y) * min(1, dt * (b?.st == 'hit' ? 16 : 6))
   h.body.rotation.y = twist; h.body.rotation.x = spin * -1; if (spin) { h.body.position.z = 0; const c = 0.75; h.body.position.y = c - c * cos(spin); h.body.position.z = c * sin(spin) } else h.body.position.z = 0
-  rippled += dt; ripple.visible = rippled < 0.7; if (ripple.visible) { const k = rippled / 0.7, z = (0.6 + ease(k) * 3) * heroSize; ripple.scale.set(z, z, 3); ripple.material.opacity = 0.8 * (1 - k) }
+  h.body.rotation.z = 0; h.body.position.x = 0
+  if (ow) {
+    const lay = ease(ow / 0.2) * (1 - ease((ow - LIE) / 0.35)), wig = hop ? sin(hop * 28) * 0.14 : 0 // a press while down: wriggles
+    if (ow < ROLL) h.body.rotation.set(-3 * PI * (1 - (1 - ow / ROLL) ** 1.6), 0, lay * PI / 2); else h.body.rotation.set(0, PI * (1 - ease((ow - SIT) / 0.35)), -lay * PI / 2 + wig)
+    const c = 0.75; v3.set(0, c, 0).applyEuler(h.body.rotation); h.body.position.set(-v3.x, c - v3.y - 0.36 * lay - (sat ? 0.24 * (1 - lay) : 0), -v3.z)
+  }
+  stars.visible = ow > ROLL; if (stars.visible) { r.updateMatrixWorld(true); h.head.getWorldPosition(stars.position); stars.position.y += (0.5 + 0.55 * ease((ow - LIE) / 0.35)) * heroSize; stars.rotation.y = clock * 3; stars.scale.setScalar(max(0.001, 1.5 * heroSize * ease((ow - ROLL) / 0.3) * (1 - ease((ow - SIT) / 0.35)))) }
+  actDust(dt); rippled += dt; ripple.visible = rippled < 0.7; if (ripple.visible) { const k = rippled / 0.7, z = (0.6 + ease(k) * 3) * heroSize; ripple.scale.set(z, z, 3); ripple.material.opacity = 0.8 * (1 - k) }
   h.body.scale.y = squash; lean(h.sword, 'x', wrist, dt, 16); lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', flying ? -2.6 : walking ? sin(walked) * 0.5 : 0, dt)
   h.cape.rotation.x = 0.16 + (walking ? 0.28 : 0) + sin(clock * 2.2) * 0.07; h.ember.position.y = 1.55 + sin(clock * 1.7) * 0.12; h.ember.position.x = 0.65 + sin(clock * 0.9) * 0.08
 }
@@ -346,7 +356,7 @@ function actLevel(dt) {
     const far = !foe || !b ? 0 : b.atk == 'orb' ? 0.7 : max(1, STOP[e.type] - size * (boss.quad ? 2 : 1.5) - (heroSize - 1) * 0.5) * (b.lands ? 1 : 0.55)
     const go = actCreature(boss, dt, size, foe && b ? b : spec && s.t > 4.6 && s.t < 6.6 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 4.6) / 0.8) * 0.68 } : null, far), fwd = boss.fwd = mix(boss.fwd || 0, go, 1 - exp(-35 * dt)), near = far && b.atk != 'orb' ? clamp(fwd / far) : 0
     // prowls from side to side, always watching the knight; holds still to attack
-    const prowl = foe && m == 'beat' && !won, moving = prowl && b.st != 'wind' && s.idle < 25
+    const prowl = foe && m == 'beat' && !won, moving = prowl && (b.st != 'wind' || b.t > WIND + 0.5) && s.idle < 25
     if (moving) boss.pace = (boss.pace || 0) + dt
     const wasX = boss.x || 0; boss.x = wasX + ((prowl ? sin((boss.pace || 0) * 1.5) * (e.type == 'boss' ? 2.8 : 1.9) : 0) - wasX) * (1 - exp(-4 * dt)); boss.face = won ? 0 : Math.atan2(-boss.x * (1 - near), STOP[e?.type] || 7)
     const steps = clamp(abs(boss.x - wasX) / max(dt, 0.001) / 2); if (moving) boss.legs.forEach((l, i) => { l.rotation.x = sin(clock * 9 + i * PI) * 0.45 * steps })
@@ -467,15 +477,16 @@ function camera(dt, k = 1) {
     if (m == 'win') { const a = 0.3 - ease(s.t / 6) * 2.5, w = ease(s.t / 1.8); camAt.set(sin(a) * mix(13, 7, w), 3, z - 1 + cos(a) * mix(13, 7, w)); camTo.set(0.8, mix(3, 1.4, w), z - mix(D * 0.6, 1.2, w)); q = 1.3 }
     else if (m == 'phase') { const H = boss.root.scale.x * (boss.quad ? 4.6 : 4.4), a = mix(-0.75, 0.4, ease(s.t / PHASE)) * CALM, R = H * 1.15 + 4.5; camAt.set(sin(a) * R, mix(1.8, 3, ease(s.t / 5)), -boss.d + cos(a) * R); camTo.set(0, H * 0.46, -boss.d); q = 2 } // one slow drift around it, never looking away
     else { const len = m == 'intro' ? INTRO : PHASE, p = ease(s.t / (len - 0.8)), turn = m == 'intro' ? PI * 0.8 : 2 * PI, a = 0.25 + turn * (1 - p) * CALM, R = mix(mini ? 8 : 12, D + 7.5, p); camAt.set(sin(a) * R, mix(1.6, 3.6, p) + sin(PI * p) * 3 * big, -boss.d + cos(a) * R); camTo.set(0, mix(4.4 * big * (mini ? 0.9 : 1.2), mini ? 1.9 : 3.8, p), -boss.d + p * D * 0.35); q = 3 }
-  } else if (foe) { const a = 0.32 + sin(clock * 0.22) * 0.28 * CALM, mini = e.type == 'mini'; const R = (mini ? 7.6 : 9.6 + s.phase * 1.3) - (hurt ? 0.8 * CALM : 0); camAt.set(sin(a) * R, 3, z + cos(a) * R); camTo.set(0, mini ? 1.5 : 2.9 + s.phase * 0.8, z - STOP[e.type] * 0.6) }
+  } else if (foe) { const a = 0.32 + sin(clock * 0.22) * 0.28 * CALM, mini = e.type == 'mini'; const R = (mini ? 7.6 : 9.6 + s.phase * 1.3) - (hurt ? 0.8 * CALM : 0); camAt.set(sin(a) * R, 3, z + cos(a) * R); camTo.set(0, mini ? 1.5 : 2.9 + s.phase * 0.8, z - STOP[e.type] * 0.6); if (hurt > DOWN - SIT) camTo.set(0, 1.4, z) } // down goes the knight: look there
   else { const g = 1 + (heroSize - 1) * 0.45; const gang = m == 'beat' && e.type == 'foe' && e.n > 2 ? min(2, e.n / 3) : 0; camAt.set((3 + sin(clock * 0.15) * 1.2 * CALM) * g, (2.7 + gang * 1.5) * g, z + (6.4 + gang) * g); camTo.set(0, 1.35 * g, z - 3.5) }
   if (level) camAt.y = max(camAt.y, level.heightAt(camAt.x, camAt.z) + 1.2)
   if (!k) return
   const f = 1 - exp(-q * dt); cam.position.lerp(camAt, f); look.lerp(camTo, f); cam.lookAt(look)
 }
 
-let pale = 1, paleWait = 0 // the pale part of the life bar: what was just lost, draining a moment later
+let red = 0, pale = 1, paleWait = 0 // the pale part of the life bar: what was just lost, draining a moment later
 function hud(dt) {
+  const ache = hurt ? 1 - ease((DOWN - hurt - 0.6) / 1.6) : stag ? 0.35 : 0; red += (ache - red) * (1 - exp(-(ache > red ? 14 : 4) * dt)); el('red').style.opacity = red // swells and fades, never blinks
   if ((paleWait -= dt) < 0) pale -= dt * 0.35; pale = max(pale, s.life); el('pale').style.width = pale * 100 + '%'
   if (bannerT > 0 && (bannerT -= dt) <= 0) show('banner', false)
   const m = s.mode, foe = game.foe(), e = s.enc[s.i]; show('title', m == 'title' && !loading)
