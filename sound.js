@@ -1,0 +1,73 @@
+// Every sound is made here in code; there are no audio files. The music is original.
+const VOLUME = 0.4
+let ac, out, hall, noise
+export function audio() {
+  const AC = window.AudioContext || window.webkitAudioContext
+  if (!AC) return
+  if (ac) { if (ac.state != 'running') ac.resume(); return }
+  ac = new AC(); out = ac.createGain(); out.gain.value = VOLUME
+  const comp = ac.createDynamicsCompressor(); out.connect(comp); comp.connect(ac.destination)
+  noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate)
+  const n = noise.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1
+  hall = ac.createConvolver(); const ir = ac.createBuffer(2, ac.sampleRate * 3, ac.sampleRate) // a big stone hall
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3 }
+  hall.buffer = ir; const wet = ac.createGain(); wet.gain.value = 0.35; hall.connect(wet); wet.connect(out)
+}
+export const sleep = hidden => { if (ac) hidden ? ac.suspend() : ac.resume() }
+function env(node, t, dur, vol, attack) {
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+  node.connect(g); g.connect(out); g.connect(hall)
+}
+function tone(f0, f1, dur, vol = 0.3, type = 'triangle', at = 0, attack = 0.015, cut = 0) {
+  if (!ac) return
+  const t = ac.currentTime + at, o = ac.createOscillator(); o.type = type
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur)
+  let end = o; if (cut) { end = ac.createBiquadFilter(); end.type = 'lowpass'; end.frequency.value = cut; o.connect(end) }
+  env(end, t, dur, vol, attack); o.start(t); o.stop(t + dur)
+}
+function hiss(f0, f1, dur, vol = 0.3, at = 0, attack = 0.02) {
+  if (!ac) return
+  const t = ac.currentTime + at, s = ac.createBufferSource(), b = ac.createBiquadFilter(); s.buffer = noise; s.loop = true
+  b.type = 'bandpass'; b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + dur)
+  s.connect(b); env(b, t, dur, vol, attack); s.start(t); s.stop(t + dur)
+}
+const hz = n => 293.66 * 2 ** (n / 12) // half-steps above D
+const chime = (ns, gap = 0.12, vol = 0.22) => ns.forEach((n, i) => tone(hz(n), hz(n), 1.4, vol, 'sine', i * gap))
+export const sfx = {
+  tick: i => chime([[0, 3, 5, 7, 10, 12][i]], 0, 0.15),
+  chosen: () => chime([0, 7, 12, 15]),
+  hop: () => tone(240, 380, 0.15, 0.12),
+  wind: () => tone(hz(-12), hz(-5), 2.4, 0.06, 'triangle', 0, 1.6),
+  ripe: () => chime([19], 0, 0.14),
+  hit(foe) { chime([12, 16, 19], 0.06, 0.18); if (foe) { tone(120, 50, 0.6, 0.5, 'sine', 0.95); hiss(900, 250, 0.4, 0.2, 0.95) } },
+  miss: () => { tone(200, 110, 0.5, 0.2, 'sine'); hiss(400, 200, 0.4, 0.1) },
+  open: () => { tone(70, 95, 1.6, 0.3, 'sine', 0, 0.5); chime([0, 4, 7, 12, 16], 0.2) },
+  intro: () => { for (let i = 0; i < 3; i++) tone(75, 38, 1.4, 0.6, 'sine', i * 1.6) },
+  phase: () => { tone(60, 90, 4, 0.4, 'sine', 0, 2); hiss(200, 1500, 5, 0.12, 0, 3.5); chime([0, 7, 12, 19, 24], 0.35, 0.16) },
+  win: () => chime([0, 4, 7, 12, 16, 19, 24, 28], 0.22, 0.2),
+  camp: () => { hiss(300, 1200, 1.5, 0.2, 0, 0.5); chime([7, 12, 16], 0.3) },
+}
+// Four-bar loops. Each chord: bass note, then the notes of the chord.
+const SONGS = {
+  calm: { bar: 5, chords: [[-24, 0, 3, 7], [-28, -4, 0, 3], [-21, 3, 7, 10], [-26, -2, 2, 5]] },
+  walk: { bar: 3.6, chords: [[-24, 0, 3, 7], [-19, 0, 5, 9], [-21, 3, 7, 10], [-26, -2, 5, 10]], lead: [7, null, 10, 12, 9, null, 5, null, 10, null, 7, 3, 5, null, 2, null] },
+  camp: { bar: 5, chords: [[-24, 0, 4, 7], [-19, 0, 5, 9], [-15, 0, 4, 9], [-17, -1, 2, 7]], lead: [7, null, 4, null, 9, null, 5, null, 4, null, 0, null, 2, null, null, null] },
+  fight: { bar: 2.8, chords: [[-24, 0, 3, 7], [-28, -4, 0, 3], [-19, -4, 0, 5], [-17, -5, -1, 2]], lead: [12, null, null, 10, 8, null, 7, null, 8, null, null, 5, 7, null, null, null] },
+  win: { bar: 3.2, chords: [[-24, 0, 4, 7], [-19, 0, 5, 9], [-17, -1, 2, 7], [-24, 0, 4, 7]], lead: [12, null, 7, 12, 14, null, 9, null, 14, null, 11, 14, 16, null, null, null] },
+}
+let song = '', bar = 0, left = 0
+// more: 0 to 3, how grand it should be. Each step adds players: harp, drums, choir.
+export function music(dt, name, more = 0, key = 0) {
+  if (!ac || ac.state != 'running') return
+  if (name != song) { song = name; bar = 0; left = Math.min(left, 0.6) }
+  if ((left -= dt) > 0) return
+  const { bar: len, chords, lead } = SONGS[song], c = chords[bar % 4]; left += len
+  const h = n => hz(n + key)
+  tone(h(c[0]), h(c[0]), len * 1.15, 0.22, 'triangle', 0, len * 0.25)
+  for (const n of c.slice(1)) for (const off of [0.997, 1.003]) tone(h(n - 12) * off, h(n - 12) * off, len * 1.25, 0.05, 'sawtooth', 0, len * 0.4, 500 + more * 250)
+  if (more > 0) for (let i = 0; i < 8; i++) { const n = c[1 + [0, 1, 2, 1][i % 4]] + (i > 3 ? 12 : 0); tone(h(n), h(n), 1, 0.06, 'triangle', i * len / 8) }
+  if (lead) for (let i = 0; i < 4; i++) { const n = lead[bar % 4 * 4 + i]; if (n !== null) tone(h(n), h(n), len * 0.45, 0.07 + more * 0.015, 'triangle', i * len / 4, 0.12) }
+  if (more > 1) for (const [at, v] of [[0, 0.4], [0.5, 0.25], [0.75, 0.2]]) tone(82, 44, 0.8, v, 'sine', at * len)
+  if (more > 2) for (const n of c.slice(1)) { tone(h(n), h(n) * 1.004, len * 1.2, 0.05, 'sawtooth', 0, len * 0.35, 1100); tone(h(n + 12), h(n + 12) * 0.997, len * 1.2, 0.035, 'triangle', 0, len * 0.45) }
+  bar++
+}

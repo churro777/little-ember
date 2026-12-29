@@ -1,0 +1,275 @@
+import * as T from 'three'
+import { newGame, REGIONS, LAST, WIND, HIT, MISS, INTRO, PHASE, STOP } from './sim.js'
+import { knight, creature, puff, add, mat, glow } from './models.js'
+import { buildLevel, makeSky, makeMap } from './world.js'
+import { audio, music, sfx, sleep } from './sound.js'
+
+const { sin, cos, min, max, PI, abs, exp } = Math
+const clamp = (v, a = 0, b = 1) => max(a, min(b, v)), ease = p => (p = clamp(p), p * p * (3 - 2 * p)), mix = (a, b, p) => a + (b - a) * p
+const el = id => document.getElementById(id), show = (id, on, text) => { if (text !== undefined && on) el(id).textContent = text; el(id).classList.toggle('on', !!on) }
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1 // less camera swirl if the device asks for it
+
+let save = {}; try { save = JSON.parse(localStorage.getItem('little-ember')) || {} } catch {}
+const game = newGame(save), s = game.s
+const store = () => { try { localStorage.setItem('little-ember', JSON.stringify({ prog: s.prog, gear: s.gear })) } catch {} }
+
+// ---------- stage ----------
+const gl = new T.WebGLRenderer({ canvas: el('c'), antialias: true, powerPreference: 'high-performance' })
+gl.shadowMap.enabled = true; gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.15
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, 0.1, 900)
+const sky = makeSky(); scene.add(sky.group); scene.fog = sky.fog
+const hemi = new T.HemisphereLight('#cfe4ee', '#4a4a38', 1.5), sun = new T.DirectionalLight('#ffd9a0', 2.6)
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 }); sun.shadow.bias = -0.002
+scene.add(hemi, sun, sun.target)
+const hero = knight(); scene.add(hero.root); hero.root.rotation.y = PI
+
+// the ring that closes in around the knight
+const ringMat = () => new T.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false, side: T.DoubleSide, toneMapped: false })
+const target = new T.Mesh(new T.RingGeometry(1.12, 1.24, 64), ringMat()), closing = new T.Mesh(new T.RingGeometry(1.1, 1.22, 64), ringMat()), halo = glow('#ffc25a', 4.6, 0)
+halo.material.depthTest = false; for (const r of [target, closing, halo]) { r.renderOrder = 10; scene.add(r) }
+const WHITE = new T.Color('#dfeaf0'), GOLDEN = new T.Color('#ffcc55')
+
+// leaves that burst out of things, and motes that drift in the air
+const LEAVES = 160, leafMesh = new T.InstancedMesh(new T.PlaneGeometry(0.2, 0.12), new T.MeshBasicMaterial({ side: T.DoubleSide, toneMapped: false }), LEAVES), leaves = Array.from({ length: LEAVES }, () => ({ l: 0, p: new T.Vector3(), v: new T.Vector3(), r: 0, z: 1 }))
+leafMesh.frustumCulled = false; scene.add(leafMesh)
+const LEAF = ['#ffd166', '#f2a93b', '#ffe6a3', '#e08a3c'].map(c => new T.Color(c)); let nextLeaf = 0
+function burst(p, n, v = 3, z = 1) { for (let i = 0; i < n; i++) { const k = nextLeaf++ % LEAVES, f = leaves[k], a = Math.random() * 2 * PI, q = v * (0.3 + Math.random()); f.p.copy(p); f.v.set(cos(a) * q, v * (0.3 + Math.random() * 0.9), sin(a) * q); f.l = 2.5 + Math.random() * 2; f.r = a; f.z = z; leafMesh.setColorAt(k, LEAF[k % 4]) } if (leafMesh.instanceColor) leafMesh.instanceColor.needsUpdate = true }
+const MOTES = 220, mp = new Float32Array(MOTES * 3).map((_, i) => (Math.random() - 0.5) * (i % 3 == 1 ? 14 : 34)), moteGeo = new T.BufferGeometry(); moteGeo.setAttribute('position', new T.BufferAttribute(mp, 3))
+const motes = new T.Points(moteGeo, new T.PointsMaterial({ size: 0.13, map: halo.material.map, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false })); motes.frustumCulled = false; scene.add(motes)
+const MOTE = ['#ffe2a0', '#a9d8ff', '#ffb066', '#ffffff', '#ffe9c9', '#ffd27a']
+
+// things a baddie sends at the knight: a ripple, a gust of light, a glowing ball
+const fxMat = c => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending })
+const wave = new T.Mesh(new T.TorusGeometry(1, 0.05, 6, 48), fxMat('#ffd58a')); wave.rotation.x = PI / 2
+const gust = new T.Mesh(new T.TorusGeometry(2.2, 0.16, 6, 28, PI), fxMat('#ffe9b8')); gust.rotation.x = PI / 2
+const orb = new T.Group(); add(orb, 'ball', mat('#ffd27a', 2), [0, 0, 0], 0.32); orb.add(glow('#ffbe55', 2.6)); scene.add(wave, gust, orb)
+
+// ---------- levels ----------
+let level = null, map = null, foes = [], friends = [], boss = null, clock = 0, walked = 0, hop = 0, orbit = 0, wasRipe = false, bannerT = 0, bossScale = 1, calmT = 0
+const KINDS = REGIONS.slice(0, LAST).map(r => r.boss.kind)
+const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.75, dragon: 1.85, lion: 1.8, king: 1.75 }
+const pos = new T.Vector3(), look = new T.Vector3(), camAt = new T.Vector3(), camTo = new T.Vector3(), v3 = new T.Vector3()
+function clear() {
+  for (const f of [...foes, ...friends, boss]) if (f) scene.remove(f.root)
+  foes = []; friends = []; boss = null
+  if (level) { scene.remove(level.group); level.dispose(); level = null } if (map) { scene.remove(map.group); map.dispose(); map = null }
+}
+function addFriend(kind, x, z, size = 0.55) { const f = creature(kind); f.root.scale.setScalar(size); f.root.position.set(x, 0, z); f.home = f.root.position.clone(); scene.add(f.root); friends.push(f); return f }
+function loadLevel() {
+  clear(); level = buildLevel(s.region, s.enc); scene.add(level.group)
+  s.enc.forEach((e, i) => {
+    if (e.type == 'foe') { const f = puff(s.region); f.i = i; f.root.position.set(0, 0, -e.d); scene.add(f.root); foes.push(f) }
+    if (e.type == 'mini' || e.type == 'boss') { boss = creature(REGIONS[s.region][e.type].kind); boss.kind = REGIONS[s.region][e.type].kind; boss.d = e.d; boss.big = SIZE[boss.kind]; boss.root.position.set(0, 0, -e.d); if (boss.dark) { boss.dark[0].color.set('#4a4668'); boss.dark[1].color.set('#2f2c49') } boss.root.scale.setScalar(boss.big); scene.add(boss.root) }
+  })
+  motes.material.color.set(MOTE[s.region]); sky.look(s.region, 0); sky.tree(game.embers() / 5, s.region == LAST)
+  hero.gear(s.gear); hero.root.visible = true; bossScale = 1; snap()
+}
+function loadMap() { clear(); map = makeMap(); scene.add(map.group); hero.root.visible = false; sky.look(5, 0.25); sky.tree(0, false); map.select(s.sel); motes.material.color.set(MOTE[0]); snap() }
+function loadTitle() { s.region = 0; s.i = 0; s.enc = [{ type: 'foe', d: 400 }]; clear(); level = buildLevel(0, [{ type: 'camp', d: 60 }]); scene.add(level.group); hero.gear(s.gear); hero.root.visible = true; s.d = 0; sky.look(0, 0.1); sky.tree(0.5, true); snap() }
+function loadEnd() { KINDS.forEach((k, i) => { if (!friends[i]) addFriend(k, 0, 0) }); sky.look(5, 1); sky.tree(1, true) }
+function snap() { camera(1, 0); cam.position.copy(camAt); look.copy(camTo) }
+function veil(f) { el('veil').style.opacity = 1; setTimeout(() => { f(); el('veil').style.opacity = 0 }, 1150) }
+function banner(text, secs = 4) { show('banner', true, text); bannerT = secs }
+const sub = text => show('sub', !!text, text || undefined)
+
+let loading = false
+function on(e) {
+  if (e.type == 'level') { loading = false; loadLevel(); el('veil').style.opacity = 0; banner(REGIONS[s.region].name) }
+  else if (e.type == 'chosen') { sfx.chosen(); el('veil').style.opacity = 1 }
+  else if (e.type == 'map') { loading = true; veil(() => { loadMap(); loading = false }) }
+  else if (e.type == 'title') { loading = true; veil(() => { loadTitle(); loading = false }) }
+  else if (e.type == 'end') loadEnd()
+  else if (e.type == 'save') store()
+  else if (e.type == 'tick') { if (map) map.select(e.i); sfx.tick(e.i) }
+  else if (e.type == 'hop') { hop = 0.45; sfx.hop() }
+  else if (e.type == 'wind') { wasRipe = false; sfx.wind() }
+  else if (e.type == 'hit') { sfx.hit(!!game.foe()); burst(v3.copy(hero.root.position).setY(1), 6, 1.5) }
+  else if (e.type == 'open') sfx.open()
+  else if (e.type == 'miss') sfx.miss()
+  else if (e.type == 'intro') { sfx.intro(); orbit = 0 }
+  else if (e.type == 'phase') { sfx.phase(); sky.look(s.region, s.phase * 0.5); burst(boss.root.position, 40, 6, 2)
+    if (s.region == LAST && s.phase == 2) KINDS.forEach((k, i) => addFriend(k, [-4.2, 4.2, -6.8, 6.8, 9][i], -s.d - [0, 0, 1.5, 1.5, 3][i], 0.5)) }
+  else if (e.type == 'win') { sfx.win(); sky.look(s.region, 1); burst(v3.copy(boss.root.position).setY(3), 80, 6, 2.2); if (s.enc[s.i].type == 'boss' && s.region < LAST) sky.tree((game.embers() + (s.prog[s.region] < 3 ? 1 : 0)) / 5, false) }
+  else if (e.type == 'camp') { sfx.camp(); banner('CAMPFIRE LIT') }
+}
+
+// ---------- acting ----------
+const lean = (o, k, v, dt, q = 8) => { o.rotation[k] += (v - o.rotation[k]) * (1 - exp(-q * dt)) }
+function actCreature(p, dt, size, beat, dist) { // beat: null while just standing about
+  const t = clock, b = p.body, wind = beat?.st == 'wind' ? beat.t : -1
+  let up = 0, strike = 0, back = 0, fwd = 0
+  if (wind >= 0) { up = ease(wind / (WIND - 0.7)); strike = ease((wind - WIND + 0.6) / 0.5) }
+  else if (beat?.st == 'miss') strike = 1 - ease(beat.t / 0.8)
+  else if (beat?.st == 'hit') { strike = 1 - ease(beat.t / 0.6); back = beat.t > 0.95 ? sin(PI * clamp((beat.t - 0.95) / 0.7)) : 0 }
+  if (wind < 0 && strike) up = 1
+  const a = beat?.atk || 'charge', arm = up * (1 - strike)
+  b.scale.y = 1 + sin(t * 1.6) * 0.018; b.position.y = p.pair ? sin(t * 1.3) * 0.2 : 0
+  let pitch = -back * 0.28, yaw = 0, aL = sin(t * 1.6) * 0.06, aR = aL, out = 0.08
+  if (a == 'slam') { pitch += p.quad ? -arm * 0.42 : -arm * 0.14 + strike * 0.2; aL = aR = -arm * 2.75 - strike * 0.9 }
+  if (a == 'sweep') { yaw = arm * 0.55 - strike * 0.5; aR = -arm * 1.6 - strike * 1.3; out += arm * 0.8 }
+  if (a == 'orb') { aL = aR = -arm * 1.5 - strike * 1.7; pitch += p.quad ? -arm * 0.2 : 0 }
+  if (a == 'charge') { fwd = -arm * 1.1 + strike * dist * 0.5; pitch += arm * 0.1 - strike * 0.1; aL = aR = arm * 0.7 - strike * 1.4 }
+  lean(p.root, 'x', pitch, dt, 14); lean(p.root, 'y', yaw, dt, 12)
+  for (const [k, q, sg] of [['armL', aL, 1], ['armR', aR, -1]]) if (p[k]) { lean(p[k], 'x', q, dt, 14); lean(p[k], 'z', sg * out, dt) }
+  if (p.head) p.head.rotation.y = sin(t * 0.7) * 0.08
+  if (p.tail) p.tail.rotation.y = sin(t * 1.4) * 0.3
+  for (const w of p.wings) w.rotation.y = w.userData.side * (0.3 + sin(t * 1.5) * 0.22)
+  p.legs.forEach((l, i) => { l.rotation.x = a == 'charge' && arm ? sin(t * 7 + i * PI) * 0.18 * arm : l.rotation.x * 0.9 })
+  p.root.scale.setScalar(size); return fwd
+}
+function actHero(dt) {
+  const h = hero, r = h.root, b = s.beat, m = s.mode, e = s.enc[s.i], foe = game.foe()
+  const walking = (m == 'walk' && !loading) || (e?.type == 'gap' && b?.st == 'hit'), sitting = m == 'camp' || m == 'go'
+  hop = max(0, hop - dt); let y = hop ? sin(PI * hop / 0.45) * 0.55 : 0, fwd = 0, side = 0, spin = 0, armR = 0.1, turn = PI
+  if (walking) walked += dt * 7
+  h.legs.forEach((l, i) => { l.rotation.x = sitting ? -1.35 : walking ? sin(walked + i * PI) * 0.6 : l.rotation.x * 0.85 })
+  h.body.position.y = sitting ? -0.24 : walking ? abs(sin(walked)) * 0.05 : sin(clock * 2) * 0.012
+  if (b?.st == 'hit') {
+    const t = b.t
+    if (e.type == 'gap') { const q = clamp(t / 1.2); y = sin(PI * q) * 1.9; armR = -2.5 * sin(PI * q) }
+    else {
+      const roll = clamp(t / 0.55), go = clamp((t - 0.55) / 0.4), home = ease((t - 1.05) / 0.6), reach = foe ? STOP[e.type] - (e.type == 'boss' ? 3 : 2) : 1.4
+      if (b.atk == 'slam') { y = sin(PI * roll) * 1.4 } else if (b.atk == 'orb') armR = -2.4 * sin(PI * roll); else if (foe) { side = sin(PI * roll) * 1.5; spin = -ease(roll) * 2 * PI }
+      fwd = ease(go) * reach * (1 - home); y += t > 0.55 ? sin(PI * clamp((t - 0.55) / 1.1)) * (foe ? 2.2 : 1) : 0; if (t > 0.55) armR = mix(-2.7, 0.3, ease((t - 0.85) / 0.2))
+    }
+  } else if (b?.st == 'miss') { const q = b.t / MISS; fwd = -sin(PI * clamp(q * 1.1)) * 1.1; spin = ease(q / 0.4) * 2 * PI; y = sin(PI * clamp(q / 0.4)) * 0.6; h.body.position.y -= sin(PI * clamp((q - 0.35) / 0.6)) * 0.22 }
+  else if (b?.st == 'wind') armR = -0.7
+  if (m == 'win' || m == 'end') { y += abs(sin(clock * 2.6)) * 0.22; armR = -2.8; if (s.t > 3 && e?.type == 'boss') turn = PI + 0.9 * sin(clock * 0.4) }
+  if (m == 'open') armR = -1.3 * sin(PI * clamp(s.t / 2))
+  r.position.set(side, y, -s.d - fwd); r.rotation.x = 0; r.rotation.y += (turn - r.rotation.y) * min(1, dt * 4)
+  h.body.rotation.x = spin * -1; if (spin) { h.body.position.z = 0; const c = 0.75; h.body.position.y = c - c * cos(spin); h.body.position.z = c * sin(spin) } else h.body.position.z = 0
+  lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', walking ? sin(walked) * 0.5 : 0, dt)
+  h.cape.rotation.x = 0.16 + (walking ? 0.28 : 0) + sin(clock * 2.2) * 0.07; h.ember.position.y = 1.55 + sin(clock * 1.7) * 0.12; h.ember.position.x = 0.65 + sin(clock * 0.9) * 0.08
+}
+function actLevel(dt) {
+  const b = s.beat, e = s.enc[s.i], foe = game.foe(), m = s.mode
+  for (const f of foes) {
+    const mine = f.i == s.i && b, gone = f.i < s.i
+    const fwd = actCreature(f, dt, 1, mine ? { ...b, atk: 'charge' } : null, STOP.foe)
+    let k = gone ? 0.001 : 1; if (mine && b.st == 'hit') { k = max(0.001, 1 - ease((b.t - 0.95) / 0.4)); if (b.t > 0.95 && !f.pop) { f.pop = 1; burst(f.root.position, 18, 2.6) } }
+    f.root.visible = k > 0.01; f.root.scale.setScalar(k); f.root.position.z = -s.enc[f.i].d + fwd; f.root.position.y = abs(sin(clock * 2 + f.i)) * 0.1
+  }
+  if (boss) {
+    const fighting = foe && m != 'win', here = foe && (m == 'beat' || m == 'intro' || m == 'phase' || m == 'win' || m == 'end')
+    const wantScale = foe ? 1 + s.phase * 0.18 : 1, grow = m == 'phase' ? ease((s.t - 2.5) / 3) : 1
+    bossScale = m == 'phase' ? mix(1 + (s.phase - 1) * 0.18, wantScale, grow) : wantScale
+    let size = boss.big * bossScale
+    const won = (m == 'win' || m == 'end' || boss.friend) && (here || boss.friend)
+    if (won) { boss.friend = 1; const q = m == 'win' ? ease((s.t - 1) / 2) : 1; size = mix(boss.big * (1 + (boss.phase || 0) * 0.18), boss.big * 0.38, q); if (boss.dark && q > 0.5 && !boss.lit) { boss.lit = 1; for (const k of boss.dark) { k.color.set('#e8c26a') } } }
+    else boss.phase = s.phase
+    const fwd = actCreature(boss, dt, size, foe && b ? b : null, STOP[e?.type] || 6)
+    let z = -boss.d + (won ? 0 : fwd), y = 0
+    if (m == 'intro') y = 0
+    if (m == 'phase') { const kneel = sin(PI * clamp(s.t / 3)); boss.root.scale.y = size * (1 - kneel * 0.22); lean(boss.root, 'x', kneel * 0.2 - 0.1, dt) }
+    if (won) { y = abs(sin(clock * 2.6)) * 0.3; if (e?.type != 'mini' || m == 'win') z = mix(-boss.d, -s.d - 2.2, m == 'win' ? ease((s.t - 2.5) / 2) : m == 'end' ? 1 : 0); boss.root.position.x = mix(0, m == 'end' ? 2.8 : 2.2, m == 'win' ? ease((s.t - 2.5) / 2) : 1) }
+    boss.root.position.y = y; if (!won || m == 'win' || m == 'end') boss.root.position.z = z
+    boss.grow.forEach((set, i) => { const g = won ? 1 : s.phase > i + 1 ? 1 : s.phase == i + 1 ? (m == 'phase' ? ease((s.t - 3) / 3) : 1) : 0; for (const o of set) o.scale.copy(o.userData.full).multiplyScalar(max(0.001, g)) })
+    if (b?.st == 'hit' && foe && b.t > 0.95 && !b.pop) { b.pop = 1; burst(v3.copy(hero.root.position).setY(2.5), 24, 3.5, 1.4) }
+    // what the baddie sends over
+    const dist = foe ? STOP[e.type] : 6, q = b?.st == 'wind' && foe ? ease((b.t - WIND + 0.75) / 0.75) : 0, atk = b?.atk
+    wave.visible = atk == 'slam' && q > 0; if (wave.visible) { wave.position.set(0, 0.25, -boss.d); wave.scale.set(q * dist, q * dist, 3); wave.material.opacity = 0.75 }
+    gust.visible = atk == 'sweep' && q > 0; if (gust.visible) { gust.position.set(0, 0.8, -boss.d + 1 + q * (dist - 3)); gust.material.opacity = 0.6 }
+    orb.visible = atk == 'orb' && (b.st == 'wind' || (b.st == 'hit' && b.t < 1)); if (orb.visible) {
+      const from = boss.quad ? 3 * size : 2.7 * size, zz = boss.quad ? 2.4 * size : 1.5 * size, r = b.st == 'hit' ? 1 - ease(b.t / 0.95) : q
+      orb.position.set((1 - r) * 1.5 * size, mix(from, 1, r) + sin(PI * r) * 1.2, mix(-boss.d + zz, -s.d - 0.6, r)); orb.scale.setScalar((b.st == 'wind' ? ease(b.t / 1.5) : 1) * (1 + (dist > 7 ? 0.7 : 0.2))) }
+  } else wave.visible = gust.visible = orb.visible = false
+  friends.forEach((f, i) => {
+    if (m == 'end') { f.home.set((i - 2) * 2.7 + (i > 1 ? 0.7 : -0.7), 0, -s.d + 1.6 - abs(i - 2) * 0.9); if (i == 2) f.home.set(-2.7, 0, -s.d - 2.4) }
+    const turn = b?.st == 'hit' && s.total - s.hp - 1 == i ? sin(PI * clamp((b.t - 0.5) / 1.1)) : 0
+    actCreature(f, dt, 0.55, null, 0); f.root.rotation.y = m == 'end' ? 0 : PI
+    f.root.position.lerp(v3.copy(f.home), 1 - exp(-2 * dt)); f.root.position.y = abs(sin(clock * 2.4 + i)) * 0.25 + turn * 1.6; if (turn) f.root.position.z = f.home.z - turn * 5
+  })
+  s.enc.forEach((q, i) => {
+    if (q.type == 'chest') level.chest(i, i < s.i ? 1 : i == s.i && m == 'open' ? clamp(s.t / 2.6) : 0)
+    if (q.type == 'door') level.door(i < s.i ? 1 : i == s.i && m == 'open' ? ease(s.t / 2.5) : 0)
+  })
+  if (m == 'open' && e.type == 'chest' && s.t > 0.9 && !e.pop) { e.pop = 1; burst(v3.set(0, 0.8, -e.d), 24, 2.4) }
+  level.camp(m == 'camp' ? ease(s.t / 1.5) : m == 'go' || m == 'title' ? 1 : 0); level.update(clock)
+}
+function actRing() {
+  const b = s.beat, w = s.mode == 'beat' && b.st == 'wind', done = s.mode == 'beat' && b.st == 'hit' && b.t < 0.5, tap = s.mode == 'wait' || (s.mode == 'beat' && b.st == 'rest' && s.idle >= 25)
+  const ripe = game.ripe(); if (ripe && !wasRipe) sfx.ripe(); wasRipe = ripe
+  target.visible = closing.visible = w || done || tap
+  halo.material.opacity += ((ripe ? 0.55 : done ? 0.35 : tap ? 0.25 : 0) - halo.material.opacity) * 0.12
+  if (!target.visible) return
+  const p = v3.copy(hero.root.position); if (!done) p.y = 0; p.y += 0.85
+  const big = w ? 1 + 2.4 * max(0, 1 - b.t / WIND) : done ? 1 + b.t * 2.5 : 1 + 0.12 * sin(clock * 2.5)
+  for (const r of [target, closing, halo]) { r.position.copy(p); r.quaternion.copy(cam.quaternion) }
+  closing.scale.setScalar(big); const c = ripe || done || tap ? GOLDEN : WHITE
+  target.material.color.copy(c); closing.material.color.copy(c)
+  target.material.opacity = done ? 0 : w ? 0.55 * clamp(b.t * 2) + (ripe ? 0.4 : 0) : 0.5; closing.material.opacity = done ? 1 - b.t * 2 : w ? 0.9 * clamp(b.t * 2) : 0.6
+}
+
+// ---------- camera: big slow moves only ----------
+function camera(dt, k = 1) {
+  const m = s.mode, foe = game.foe(), z = -s.d, e = s.enc[s.i]; let q = 1.8
+  if (map) { camAt.set(sin(clock * 0.12) * 2.5 * CALM, 15, 19); camTo.set(0, 0, 0.5) }
+  else if (level && (m == 'go' || (loading && k))) { } // hold still while fading out
+  else if (m == 'title') { const a = sin(clock * 0.1) * 0.35 * CALM; camAt.set(1.5 + sin(a) * 7, 1.7, 7); camTo.set(-0.3, 2.7, -6) }
+  else if (m == 'camp') { const a = 0.7 + s.t * 0.09 * CALM; camAt.set(sin(a) * 5.5, 2.3, z - 1 + cos(a) * 5.5); camTo.set(0, 0.9, z - 1); q = 1.2 }
+  else if (m == 'end') { const a = s.t * 0.13 * CALM - PI; camAt.set(sin(a) * 11, 3.6 + sin(s.t * 0.1) * 1.2, z + cos(a) * 11); camTo.set(0, 2, z); q = 1.4 }
+  else if (foe && (m == 'intro' || m == 'phase' || m == 'win')) { // sweep all the way around
+    const mini = e.type == 'mini', D = STOP[e.type], big = foe.hits.length > 1 ? 1 + s.phase * 0.18 : 0.7
+    if (m == 'win') { const a = 0.3 - ease(s.t / 9) * 2.5, w = ease(s.t / 3); camAt.set(sin(a) * mix(13, 7, w), 3, z - 1 + cos(a) * mix(13, 7, w)); camTo.set(0.8, mix(3, 1.4, w), z - mix(D * 0.6, 1.2, w)); q = 1.3 }
+    else { const len = m == 'intro' ? INTRO : PHASE, p = ease(s.t / (len - 0.8)), turn = m == 'intro' ? PI * 0.8 : 2 * PI, a = 0.25 + turn * (1 - p) * CALM, R = mix(mini ? 8 : 12, D + 7.5, p); camAt.set(sin(a) * R, mix(1.6, 3.6, p) + sin(PI * p) * 3 * big, -boss.d + cos(a) * R); camTo.set(0, mix(4.4 * big * (mini ? 0.9 : 1.2), mini ? 1.9 : 3.8, p), -boss.d + p * D * 0.35); q = 3 }
+  } else if (foe) { const a = 0.32 + sin(clock * 0.22) * 0.28 * CALM, mini = e.type == 'mini'; const R = mini ? 7.6 : 9.6; camAt.set(sin(a) * R, 3, z + cos(a) * R); camTo.set(0, mini ? 1.5 : 2.9 + s.phase * 0.45, z - STOP[e.type] * 0.6) }
+  else { camAt.set(3 + sin(clock * 0.15) * 1.2 * CALM, 2.7, z + 6.4); camTo.set(0, 1.35, z - 3.5) }
+  if (level) camAt.y = max(camAt.y, level.heightAt(camAt.x, camAt.z) + 1.2)
+  if (!k) return
+  const f = 1 - exp(-q * dt); cam.position.lerp(camAt, f); look.lerp(camTo, f); cam.lookAt(look)
+}
+
+function hud(dt) {
+  if (bannerT > 0 && (bannerT -= dt) <= 0) show('banner', false)
+  const m = s.mode, foe = game.foe(), e = s.enc[s.i]; show('title', m == 'title' && !loading)
+  sub(loading ? '' : m == 'title' ? 'PRESS' : m == 'map' && map ? REGIONS[s.sel].name : '')
+  const fight = foe && (m == 'beat' || (m == 'intro' && s.t > 3.5) || (m == 'phase' && s.t > 5)); show('boss', fight, undefined)
+  if (fight) { if (el('name').textContent != foe.name) el('name').textContent = foe.name; const w = s.hp / s.total * 100 + '%'; if (el('fill').style.width != w) el('fill').style.width = w }
+  const cue = (at, text) => { if (s.t >= at && s.t - dt < at) banner(text, 3) }
+  if (m == 'intro') cue(1.2, foe.name)
+  if (m == 'win') { cue(1, e.type == 'mini' ? 'NEW FRIEND' : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(5.5, REGIONS[s.region].gear); if (s.t > 5.5 && s.t - dt <= 5.5) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
+  if (m == 'end') cue(2, 'LITTLE EMBER')
+}
+
+const q0 = new T.Object3D()
+function drift(dt) {
+  for (let i = 0; i < LEAVES; i++) { const f = leaves[i]; if (f.l > 0) { f.l -= dt; f.v.multiplyScalar(exp(-1.4 * dt)); f.v.y -= 1.1 * dt; f.p.addScaledVector(f.v, dt); f.p.x += sin(clock * 2 + i) * 0.4 * dt; if (f.p.y < 0.05) f.p.y = 0.05; f.r += dt * 2 } q0.position.copy(f.p); q0.rotation.set(f.r, f.r * 0.7, i); q0.scale.setScalar(f.l > 0 ? min(1, f.l) * f.z : 0); q0.updateMatrix(); leafMesh.setMatrixAt(i, q0.matrix) }
+  leafMesh.instanceMatrix.needsUpdate = true
+  const fall = level && (s.region == 3 ? 0.9 : s.region == 2 ? 0.6 : -0.15), c = cam.position
+  for (let i = 0; i < MOTES * 3; i += 3) { mp[i] += sin(clock * 0.5 + i) * 0.25 * dt; mp[i + 1] -= (fall || 0) * dt; for (const [k, o, w] of [[0, c.x, 17], [1, 5, 7], [2, c.z - 8, 17]]) { if (mp[i + k] < o - w) mp[i + k] += 2 * w; else if (mp[i + k] > o + w) mp[i + k] -= 2 * w } }
+  moteGeo.attributes.position.needsUpdate = true
+}
+function song(dt) {
+  const m = s.mode, foe = game.foe(), key = [0, -2, 3, 5, 2, -4][s.region]
+  if (m == 'title') music(dt, 'win', 1); else if (map || m == 'go') music(dt, 'calm', 1); else if (m == 'camp') music(dt, 'camp', 0)
+  else if (m == 'end' || m == 'win') music(dt, 'win', m == 'end' || foe?.hits.length > 1 ? 3 : 2, 0)
+  else if (foe) music(dt, 'fight', foe.hits.length > 1 ? 1 + s.phase : 1, key); else music(dt, 'walk', 1, key)
+}
+function tick(dt) {
+  clock += dt; if (!loading) game.step(dt)
+  for (const e of game.ev.splice(0)) on(e)
+  if (map) map.update(clock, s.prog, game.open())
+  if (level) { actHero(dt); actLevel(dt) }
+  if (map || s.mode == 'go') { target.visible = closing.visible = wave.visible = gust.visible = orb.visible = false; halo.material.opacity = 0 } else actRing()
+  camera(dt); sky.update(cam, clock); drift(dt); hud(dt); song(dt)
+  const z = map ? 0 : -s.d - 4; sun.target.position.set(0, 0, z); sun.position.set(-14, 24, z + 14)
+  gl.render(scene, cam)
+}
+
+// ---------- the one button ----------
+const press = () => { audio(); if (!loading) game.press() }
+addEventListener('keydown', e => { if (e.key == 'Escape' || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); if (!e.repeat) press() })
+addEventListener('pointerdown', e => { e.preventDefault(); press() })
+addEventListener('pointerup', audio) // iPads only allow sound once the finger lifts
+addEventListener('contextmenu', e => e.preventDefault())
+document.addEventListener('visibilitychange', () => sleep(document.hidden))
+let ratio = min(devicePixelRatio || 1, 1.75)
+function size() { const w = innerWidth, h = innerHeight; gl.setPixelRatio(ratio); gl.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 72 : 50; cam.updateProjectionMatrix() }
+addEventListener('resize', size); size(); loadTitle(); el('veil').style.opacity = 0
+let prev = performance.now(), slow = 0
+gl.setAnimationLoop(now => {
+  const real = (now - prev) / 1000; prev = now
+  slow = real > 0.04 && real < 0.2 ? slow + 1 : max(0, slow - 1); if (slow > 90 && ratio > 0.8) { ratio = max(0.75, ratio * 0.75); slow = 0; size() } // struggling device: draw fewer pixels
+  tick(min(0.05, max(0, real)))
+})
+window.ember = { game, tick, cam, scene, gl }

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Little Ember</title>
+<meta name="description" content="An epic one-button quest for very small knights.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><circle cx='5' cy='5' r='4' fill='%23ffb347'/></svg>">
+<style>
+html,body{margin:0;height:100%;background:#0d1a20;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:none}
+#veil{position:fixed;inset:0;background:#0d1a20;transition:opacity 1.1s;pointer-events:none}
+#shade{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(6,14,20,.55))}
+.t{position:fixed;left:0;right:0;text-align:center;pointer-events:none;font-family:Cinzel,"Trajan Pro",Palatino,"Palatino Linotype",Georgia,serif;color:#f4d58d;text-shadow:0 0 18px rgba(255,180,70,.5),0 2px 6px rgba(0,0,0,.8);opacity:0;transition:opacity 1.2s}
+.on{opacity:1}
+#banner{top:36%;font-size:clamp(26px,6.4vw,82px);letter-spacing:.14em;padding:.35em 0;background:linear-gradient(90deg,transparent,rgba(6,14,20,.6) 30%,rgba(6,14,20,.6) 70%,transparent)}
+#title{top:14%;font-size:clamp(38px,10vw,128px);letter-spacing:.12em}
+#sub{bottom:9%;font-size:clamp(18px,3vw,34px);letter-spacing:.2em}
+#boss{top:4%;font-size:clamp(15px,2.4vw,28px);letter-spacing:.16em}
+#bar{width:min(620px,74vw);height:9px;margin:.5em auto 0;background:rgba(6,14,20,.7);border:1px solid #b9944a;border-radius:5px;overflow:hidden}
+#fill{height:100%;width:100%;background:linear-gradient(90deg,#b9742e,#ffd27a);transition:width .9s}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+</head><body>
+<canvas id="c" role="img" aria-label="A one-button 3D quest. Press any key or tap when the ring turns gold."></canvas>
+<div id="shade"></div><div id="veil"></div>
+<div id="title" class="t">LITTLE EMBER</div><div id="banner" class="t" role="status"></div><div id="sub" class="t"></div>
+<div id="boss" class="t"><span id="name"></span><div id="bar"><div id="fill"></div></div></div>
+<script type="module" src="main.js"></script>
+</body></html>
