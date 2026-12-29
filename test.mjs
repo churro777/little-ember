@@ -12,14 +12,14 @@ function play(every, quit) { // quit: reload from the save after every level
       if (e.type == 'win') seen.add(g.foe().name.replace(/ AND PALS?$/, ''))
       if (e.type == 'save') {
         levels.push(t - at)
-        if (quit) { const { prog, gear } = JSON.parse(JSON.stringify(g.s)); if (g.s.region < 5) { g = newGame({ prog, gear }); break } }
+        if (quit) { const { prog, gear, gold } = JSON.parse(JSON.stringify(g.s)); if (g.s.region < 5) { g = newGame({ prog, gear, gold }); break } }
       }
     }
     assert(Number.isFinite(g.s.d) && g.s.hp >= 0)
     if (g.s.mode == 'end') break
   }
   assert.equal(g.s.mode, 'end', `stuck, pressing every ${every}s, at ${JSON.stringify(g.s)}`)
-  for (const r of REGIONS) for (const b of [r.mini, r.boss]) assert(!b || seen.has(b.name)); assert(seen.size > 11); assert.equal(prizes.size, 3); assert.equal(levels.length, 16); assert.deepEqual(g.s.gear, [1, 1, 1, 1, 1])
+  for (const r of REGIONS) for (const b of [r.mini, r.boss]) assert(!b || seen.has(b.name)); assert(seen.size > 11); assert.equal(prizes.size, 3); assert(g.s.gold > 600, `only ${g.s.gold} gold`); assert.equal(levels.length, 16); assert.deepEqual(g.s.gear, [1, 1, 1, 1, 1])
   console.log(`press every ${every}s`, quit ? '(quitting a lot)' : '', `whole quest ${(t / 60).toFixed(0)} min, levels ${(Math.min(...levels) / 60).toFixed(1)} to ${(Math.max(...levels) / 60).toFixed(1)} min`)
 }
 play(0.12); play(0.4); play(0.4, true); play(1); play(3.1); play(7)

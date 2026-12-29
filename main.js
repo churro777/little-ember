@@ -10,8 +10,9 @@ const el = id => document.getElementById(id), show = (id, on, text) => { if (tex
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1 // less camera swirl if the device asks for it
 
 let save = {}; try { save = JSON.parse(localStorage.getItem('little-ember')) || {} } catch {}
+const q0 = new T.Object3D(), q1 = new T.Vector3() // scratch
 const game = newGame(save), s = game.s
-const store = () => { try { localStorage.setItem('little-ember', JSON.stringify({ prog: s.prog, gear: s.gear })) } catch {} }
+const store = () => { try { localStorage.setItem('little-ember', JSON.stringify({ prog: s.prog, gear: s.gear, gold: s.gold })) } catch {} }
 
 // ---------- stage ----------
 const gl = new T.WebGLRenderer({ canvas: el('c'), antialias: true, powerPreference: 'high-performance' })
@@ -35,6 +36,27 @@ const MOTES = 220, mp = new Float32Array(MOTES * 3).map((_, i) => (Math.random()
 const motes = new T.Points(moteGeo, new T.PointsMaterial({ size: 0.13, map: halo.material.map, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false })); motes.frustumCulled = false; scene.add(motes)
 const MOTE = ['#ffe2a0', '#a9d8ff', '#ffb066', '#ffffff', '#ffe9c9', '#ffd27a']
 
+// gold: coins pop out, hang for a moment, then fly to the knight and count up at the top of the screen
+const COINS = 60, coinMesh = new T.InstancedMesh(new T.CylinderGeometry(0.24, 0.24, 0.06, 14).rotateX(PI / 2), new T.MeshStandardMaterial({ color: '#ffc93c', emissive: '#c98a10', emissiveIntensity: 1, metalness: 0.5, roughness: 0.35 }), COINS)
+coinMesh.frustumCulled = false; scene.add(coinMesh)
+const coins = Array.from({ length: COINS }, () => ({ on: 0, t: 0, worth: 0, p: new T.Vector3(), v: new T.Vector3() })); let nextCoin = 0, purse = s.gold, rang = 0
+function spill(p, gold, wait = 0) {
+  const n = gold > 1 ? 24 : 1; for (let i = 0; i < n; i++) { const c = coins[nextCoin++ % COINS]; if (c.on) purse += c.worth; const a = Math.random() * 2 * PI, q = n > 1 ? 0.6 + Math.random() * 1.6 : 0.4; c.on = 1; c.t = -wait - i * 0.025; c.worth = gold / n; c.p.copy(p); c.v.set(cos(a) * q, n > 1 ? 4 + Math.random() * 2.5 : 3.5, sin(a) * q) }
+}
+function actCoins(dt) {
+  coins.forEach((c, i) => {
+    if (c.on && (c.t += dt) > 0) {
+      if (c.t < 0.75) { c.v.y -= 9 * dt; c.p.addScaledVector(c.v, dt); c.p.y = max(0.2, c.p.y) }
+      else { q1.copy(hero.root.position); q1.y += 1; c.p.lerp(q1, 1 - exp(-(3 + (c.t - 0.75) * 14) * dt)); if (c.p.distanceTo(q1) < 0.5 || c.t > 2) { c.on = 0; purse += c.worth; if (clock - rang > 0.06) { rang = clock; sfx.coin(i) } } }
+    }
+    q0.position.copy(c.p); q0.rotation.set(0, clock * 5 + i, 0); q0.scale.setScalar(c.on && c.t > 0 ? 1 : 0); q0.updateMatrix(); coinMesh.setMatrixAt(i, q0.matrix)
+  })
+  coinMesh.instanceMatrix.needsUpdate = true
+  if (!coins.some(c => c.on)) purse = s.gold
+  const text = String(Math.round(purse)); if (el('count').textContent != text) el('count').textContent = text
+  show('gold', s.mode != 'title' && !map)
+}
+
 // things a baddie sends at the knight: a ripple, a gust of light, a glowing ball
 const fxMat = c => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending })
 const wave = new T.Mesh(new T.TorusGeometry(1, 0.05, 6, 48), fxMat('#ffd58a')); wave.rotation.x = PI / 2
@@ -53,7 +75,7 @@ let buds = [], heroSize = 1, trail = 0
 let level = null, map = null, foes = [], friends = [], boss = null, clock = 0, walked = 0, hop = 0, bannerT = 0, bossScale = 1
 const KINDS = REGIONS.slice(0, LAST).map(r => r.boss.kind)
 const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.75, dragon: 1.85, lion: 1.8, king: 1.75 }
-const pos = new T.Vector3(), look = new T.Vector3(), camAt = new T.Vector3(), camTo = new T.Vector3(), v3 = new T.Vector3()
+const look = new T.Vector3(), camAt = new T.Vector3(), camTo = new T.Vector3(), v3 = new T.Vector3()
 function clear() {
   for (const f of [...foes, ...friends, ...buds, ...(boss?.pals || []), boss]) if (f) scene.remove(f.root)
   foes = []; friends = []; buds = []; heroSize = 1; boss = null
@@ -90,6 +112,7 @@ function on(e) {
   else if (e.type == 'wind') sfx.wind()
   else if (e.type == 'hit') sfx.hit(e.n, e.foe, e.blast)
   else if (e.type == 'open') sfx.open()
+  else if (e.type == 'gold') { if (e.from == 'chest') spill(v3.set(0, 0.8, -s.enc[s.i].d), e.n, 0.35); else if (e.from == 'boss') spill(v3.copy(boss.root.position).setY(3), e.n, 0.3); else spill(v3.copy(hero.root.position).setY(0.8), e.n) }
   else if (e.type == 'prize') { banner(PRIZE[e.prize], 2); if (e.prize == 'buddy' && buds.length < 3) { const f = puff(s.region, { hat: 5, color: ['#ffd166', '#ff9ec4', '#8fe0ff'][buds.length] }); f.root.position.set(0, 0.6, -s.enc[s.i].d); f.hop = 1; scene.add(f.root); buds.push(f) } }
   else if (e.type == 'intro') sfx.intro()
   else if (e.type == 'phase') { sfx.phase(); sky.look(s.region, s.phase * 0.5); burst(boss.root.position, 40, 6, 2)
@@ -293,7 +316,6 @@ function hud(dt) {
   if (m == 'end') cue(2, 'LITTLE EMBER')
 }
 
-const q0 = new T.Object3D()
 function drift(dt) {
   for (let i = 0; i < LEAVES; i++) { const f = leaves[i]; if (f.l > 0) { f.l -= dt; f.v.multiplyScalar(exp(-1.4 * dt)); f.v.y -= 1.1 * dt; f.p.addScaledVector(f.v, dt); f.p.x += sin(clock * 2 + i) * 0.4 * dt; if (f.p.y < 0.05) f.p.y = 0.05; f.r += dt * 2 } q0.position.copy(f.p); q0.rotation.set(f.r, f.r * 0.7, i); q0.scale.setScalar(f.l > 0 ? min(1, f.l) * f.z : 0); q0.updateMatrix(); leafMesh.setMatrixAt(i, q0.matrix) }
   leafMesh.instanceMatrix.needsUpdate = true
@@ -313,7 +335,7 @@ function tick(dt) {
   if (map) map.update(clock, s.prog, game.open())
   if (level) { actHero(dt); actLevel(dt) }
   if (map || s.mode == 'go') { wave.visible = gust.visible = orb.visible = false; halo.material.opacity = 0 } else actHint()
-  camera(dt); sky.update(cam, clock); drift(dt); hud(dt); song(dt)
+  camera(dt); sky.update(cam, clock); actCoins(dt); drift(dt); hud(dt); song(dt)
   const z = map ? 0 : -s.d - 4; sun.target.position.set(0, 0, z); sun.position.set(-14, 24, z + 14)
   gl.render(scene, cam)
 }

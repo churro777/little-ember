@@ -61,8 +61,9 @@ function encounters(r, l, won) {
 export function newGame(save = {}) {
   const five = (a, top) => Array.from({ length: 5 }, (_, i) => Math.max(0, Math.min(top, Number(a?.[i]) || 0)))
   const s = { mode: 'title', t: 0, region: 0, level: 0, d: 0, enc: [], i: 0, beat: null, phase: 0, hp: 0, total: 0, charge: 0, hits: 0, turns: 0, dash: 0, again: false, giant: 0, zoom: 0, buddies: 0, finds: rnd(3), idle: 0, cd: 0, sel: 0,
-    prog: five(save.prog, 3), gear: five(save.gear, 1), sel0: 0 }
+    prog: five(save.prog, 3), gear: five(save.gear, 1), gold: Math.max(0, Math.floor(Number(save.gold)) || 0) }
   const ev = [], emit = (type, data) => ev.push({ type, ...data })
+  const pay = (n, from) => { s.gold += n; emit('gold', { n, from }) } // gold is just for the joy of it
   const go = m => { s.mode = m; s.t = 0 }
   const foe = () => { const e = s.enc[s.i]; return e?.type == 'boss' ? REGIONS[s.region].boss : e?.type == 'mini' ? e.wild || REGIONS[s.region].mini : null }
   const embers = () => s.prog.filter(p => p == 3).length
@@ -85,7 +86,8 @@ export function newGame(save = {}) {
     go('walk'); emit('level')
   }
   function next() {
-    s.enc[s.i].done = true; s.i++; while (s.giant && s.beat && s.enc[s.i].type == 'foe' && s.enc[s.i].row > 1) s.enc[s.i++].done = true // a giant bonks the whole row
+    if (s.enc[s.i].type == 'foe') pay(1, 'foe')
+    s.enc[s.i].done = true; s.i++; while (s.giant && s.beat && s.enc[s.i].type == 'foe' && s.enc[s.i].row > 1) { s.enc[s.i++].done = true; pay(1, 'foe') } // a giant bonks the whole row
     s.beat = null; go('walk') }
   function finish() { // level done: remember it
     if (s.region < LAST) { s.prog[s.region] = Math.max(s.prog[s.region], s.level + 1); if (s.level == 2) s.gear[s.region] = 1 }
@@ -95,7 +97,7 @@ export function newGame(save = {}) {
     const b = foe(); if (!b) return next()
     if (s.hp > 0) return beat(s.beat.blast || s.charge == 2 ? 'wind' : 'ready') // the boss gets a turn after every two or three hits
     if (s.phase + 1 < b.hits.length) { s.phase++; s.hp = s.total = b.hits[s.phase]; s.charge = 0; s.beat = null; go('phase'); return emit('phase') }
-    s.beat = null; go('win'); emit('win')
+    s.beat = null; go('win'); emit('win'); pay(b.hits.length > 1 ? 50 : 20, 'boss')
   }
   function press() {
     s.idle = 0
@@ -103,7 +105,7 @@ export function newGame(save = {}) {
     const m = s.mode, e = s.enc[s.i]
     if (m == 'title') { if (s.t > 0.5) { go('map'); emit('map') } }
     else if (m == 'map') { if (s.t > 0.6) { go('go'); emit('chosen') } }
-    else if (m == 'wait') { s.t = 0; s.mode = 'open'; emit('open', { what: e.type }); if (e.type == 'chest') { s.prize = PRIZES[s.finds++ % 3]; emit('prize', { prize: s.prize }) } }
+    else if (m == 'wait') { s.t = 0; s.mode = 'open'; emit('open', { what: e.type }); if (e.type == 'chest') { s.prize = PRIZES[s.finds++ % 3]; emit('prize', { prize: s.prize }); pay(10 + rnd(11), 'chest') } }
     else if (m == 'camp') { if (s.t > 1.2) { s.sel = s.region; go('go'); emit('chosen') } }
     else if (m == 'end') { if (s.t > 10) { s.prog = [0, 0, 0, 0, 0]; emit('save'); go('title'); emit('title') } } // a new quest, same shiny gear
     else if (m == 'walk') { // close enough? go for it. Otherwise dash ahead
