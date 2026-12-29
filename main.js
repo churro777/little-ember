@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { newGame, minion, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP } from './sim.js'
+import { newGame, minion, ARMOR, AMBER, DOES, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP } from './sim.js'
 import { knight, armorPiece, weapon, form, grown, CHANGE, blade, moonball, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { audio, music, sfx, sleep } from './sound.js'
@@ -47,7 +47,7 @@ const COINS = 60, coinMesh = new T.InstancedMesh(new T.CylinderGeometry(0.24, 0.
 coinMesh.frustumCulled = false; scene.add(coinMesh)
 const coins = Array.from({ length: COINS }, () => ({ on: 0, t: 0, worth: 0, p: new T.Vector3(), v: new T.Vector3() })); let nextCoin = 0, purse = s.gold, rang = 0
 function spill(p, gold, wait = 0) {
-  const n = gold > 1 ? 24 : 1; for (let i = 0; i < n; i++) { const c = coins[nextCoin++ % COINS]; if (c.on) purse += c.worth; const a = Math.random() * 2 * PI, q = n > 1 ? 0.6 + Math.random() * 1.6 : 0.4; c.on = 1; c.t = -wait - i * 0.025; c.worth = gold / n; c.p.copy(p); c.v.set(cos(a) * q, n > 1 ? 4 + Math.random() * 2.5 : 3.5, sin(a) * q) }
+  const n = gold > 9 ? 24 : gold; for (let i = 0; i < n; i++) { const c = coins[nextCoin++ % COINS]; if (c.on) purse += c.worth; const a = Math.random() * 2 * PI, q = n > 1 ? 0.6 + Math.random() * 1.6 : 0.4; c.on = 1; c.t = -wait - i * 0.025; c.worth = gold / n; c.p.copy(p); c.v.set(cos(a) * q, n > 1 ? 4 + Math.random() * 2.5 : 3.5, sin(a) * q) }
 }
 function actCoins(dt) {
   coins.forEach((c, i) => {
@@ -96,7 +96,7 @@ let worn = ''; const outfit = () => s.armor + (s.weapon ? s.weapon.type + s.weap
 let buds = [], heroSize = 1, trail = 0
 
 // ---------- levels ----------
-let level = null, map = null, foes = [], friends = [], boss = null, clock = 0, walked = 0, hop = 0, bannerT = 0, bossScale = 1
+let level = null, map = null, foes = [], friends = [], boss = null, clock = 0, walked = 0, hop = 0, bannerT = 0, after = '', bossScale = 1
 const KINDS = REGIONS.slice(0, LAST).map(r => r.boss.kind)
 const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.65, dragon: 1.6, lion: 1.8, king: 1.75 }
 const look = new T.Vector3(), camAt = new T.Vector3(), camTo = new T.Vector3(), v3 = new T.Vector3()
@@ -120,7 +120,7 @@ function loadTitle() { s.region = 0; s.i = 0; s.enc = [{ type: 'foe', d: 400 }];
 function loadEnd() { KINDS.forEach((k, i) => { if (!friends[i]) addFriend(k, 0, 0) }); sky.look(5, 1); sky.tree(1, true) }
 function snap() { camera(1, 0); cam.position.copy(camAt); look.copy(camTo) }
 function veil(f) { el('veil').style.opacity = 1; setTimeout(() => { f(); el('veil').style.opacity = 0 }, 650) }
-function banner(text, secs = 2.5) { show('banner', true, text); bannerT = secs }
+function banner(text, secs = 2.5, next = '') { show('banner', true, text); bannerT = secs; after = next } // next: a second, short one
 const sub = text => show('sub', !!text, text || undefined)
 
 let loading = false
@@ -134,11 +134,13 @@ function on(e) {
   else if (e.type == 'tick') { if (map) map.select(e.i); sfx.tick(e.i) }
   else if (e.type == 'hop') { hop = 0.45; sfx.hop() }
   else if (e.type == 'ouch') { sfx.ouch(e.big); if (e.big) hurt = 0.7; burst(v3.copy(hero.root.position).setY(1.2), e.big ? 18 : 6, e.big ? 3 : 2) }
+  else if (e.type == 'bounce') { sfx.ice(); sprinkle(v3.copy(hero.root.position).setY(1.2), 14, 2.5, FROST) }
+  else if (e.type == 'aid') sfx.aid(e.what)
   else if (e.type == 'wind') sfx.wind()
   else if (e.type == 'hit') sfx.hit(e.n, e.foe, e.blast, s.weapon?.type)
   else if (e.type == 'open') sfx.open()
   else if (e.type == 'gold') { if (e.from == 'chest') spill(v3.set(0, 0.8, -s.enc[s.i].d), e.n, 0.35); else if (e.from == 'boss') spill(v3.copy(boss.root.position).setY(3), e.n, 0.3); else spill(v3.copy(hero.root.position).setY(0.8), e.n) }
-  else if (e.type == 'prize') { if (e.prize == 'armor') { const k = (s.armor - 1) % 4, shiny = s.armor > 4; prizes['armor' + k].shiny(shiny); banner((shiny ? 'GOLDEN ' : '') + ARMOR[k], 2.2) } else if (e.prize == 'weapon') { const p = prizes.weapon; if (p.children[1]) p.remove(p.children[1]); const w = weapon(s.weapon); w.rotation.x = -PI / 2; w.position.y = -0.6; p.add(w); banner(s.weapon.name + ' ' + s.weapon.type, 2.2) } else banner(PRIZE[e.prize], 2); if (e.prize == 'buddy' && buds.length < 3) { const f = puff(s.region, { ...minion(s.region), color: ['#ffd166', '#ff9ec4', '#8fe0ff'][buds.length] }); f.root.position.set(0, 0.6, -s.enc[s.i].d); f.hop = 1; scene.add(f.root); buds.push(f) } }
+  else if (e.type == 'prize') { if (e.prize == 'armor') { const k = (s.armor - 1) % 4, shiny = s.armor > 4; prizes['armor' + k].shiny(shiny); banner((shiny ? 'GOLDEN ' : '') + ARMOR[k], 1.7, DOES[ARMOR[k]]) } else if (e.prize == 'weapon') { const p = prizes.weapon; if (p.children[1]) p.remove(p.children[1]); const w = weapon(s.weapon); w.rotation.x = -PI / 2; w.position.y = -0.6; p.add(w); banner(s.weapon.name + ' ' + s.weapon.type, 2.2) } else banner(PRIZE[e.prize], 2); if (e.prize == 'buddy' && buds.length < 3) { const f = puff(s.region, { ...minion(s.region), color: ['#ffd166', '#ff9ec4', '#8fe0ff'][buds.length] }); f.root.position.set(0, 0.6, -s.enc[s.i].d); f.hop = 1; scene.add(f.root); buds.push(f) } }
   else if (e.type == 'intro') sfx.intro()
   else if (e.type == 'phase') { sfx.phase(); s.phase == 1 ? sky.look(5, 0.2) : sky.look(s.region, 1); // night falls, then a golden dawn
      burst(boss.root.position, 40, 6, 2)
@@ -352,7 +354,7 @@ function actLevel(dt) {
     wave.visible = atk == 'slam' && q > 0 && q < 1; if (wave.visible) { wave.position.set(boss.x, 0.25, -boss.d); wave.scale.set(q * dist, q * dist, 3); wave.material.opacity = 0.75 }
     gust.visible = atk == 'sweep' && q > 0 && q < 1; if (gust.visible) { gust.position.set(boss.x * (1 - q), 0.8, -boss.d + 1 + q * (dist - 3)); gust.material.opacity = 0.6 }
     const blast = b?.st == 'hit' && b.blast, from = boss.quad ? 3 * size : 2.7 * size, zz = boss.quad ? 2.4 * size : 1.5 * size
-    const charged = !!foe && b && b.st != 'wind' && !blast && s.charge >= 4
+    const charged = !!foe && b && b.st != 'wind' && !blast && game.full()
     orb.visible = blast ? b.t < b.dur * 0.5 : charged || (atk == 'orb' && b.st == 'wind' && q < 1)
     if (blast) { const r = ease((b.t / b.dur - 0.12) / 0.36); orb.position.set(boss.x * r, mix(3, from * 0.75, r), mix(-s.d, -boss.d + 1.5, r)); orb.scale.setScalar(1.4 + r * 2) }
     else if (charged) { orb.position.set(hero.root.position.x, hero.root.position.y + 2.7 + sin(clock * 3) * 0.1, hero.root.position.z); orb.scale.setScalar(1.2) } // big one ready!
@@ -375,6 +377,40 @@ function actLevel(dt) {
   })
   if (m == 'open' && e.type == 'chest' && s.t > 0.4 && !e.pop) { e.pop = 1; burst(v3.set(0, 0.8, -e.d), 24, 2.4) }
   level.camp(m == 'camp' ? ease(s.t / 1.5) : m == 'go' || m == 'title' ? 1 : 0); level.update(clock)
+}
+// ---------- what the gear does ----------
+const kit = new T.Group(), moon = moonball(), ice = new T.Mesh(new T.IcosahedronGeometry(1, 3), fxMat('#8fd4f5')), ember = new T.Mesh(wave.geometry, fxMat('#ff9a3c')), falls = Array.from({ length: 6 }, () => prizes.zoom.clone())
+ember.rotation.x = PI / 2; kit.add(moon, ice, ember, ...falls); scene.add(kit)
+const DUST = ['#d9c7a3', '#efe3c8'].map(c => new T.Color(c)), GILT = [new T.Color('#ffd166')], GREEN = ['#7fc06a', '#a9d86e', '#4f9a4a'].map(c => new T.Color(c)), moonTo = new T.Vector3()
+function sprinkle(p, n, v, colors) { burst(p, n, v); for (let i = 0; i < n; i++) { const k = (nextLeaf - 1 - i) % LEAVES; leaves[k].l = 1.2; leafMesh.setColorAt(k, colors[i % colors.length]) } }
+let glide = 0, moonOut = 0, iced = 0, puffT = 0
+function actGear(dt) { // runs after actHero, so it can add to the knight's pose
+  if (!(kit.visible = !!level && hero.root.visible)) return
+  const h = hero, r = h.root, b = s.beat, m = s.mode, foe = game.foe(), hit = b?.st == 'hit', q = hit ? clamp(b.t / b.dur) : 0, soft = k => 1 - exp(-k * dt)
+  const won = k => m == 'win' && s.region == k && s.enc[s.i].type == 'boss' && s.t > 4.2, has = k => s.gear[k] || won(k), demo = k => won(k) && s.t > 5.7 && s.t < 7.4 // shows off its trick when won
+  const running = m == 'walk' && !loading, gliding = has(0) && ((running && s.dash > 0) || demo(0))
+  // leaf cape: glide on a spread cape instead of rolling
+  glide += ((gliding ? 1 : 0) - glide) * soft(8)
+  if (has(0) && (m == 'walk' || m == 'win')) { h.body.rotation.x = glide * 0.7; if (gliding) h.body.position.set(0, 0, 0); h.legs.forEach(l => { l.rotation.x = mix(l.rotation.x, 0.5, glide) }) }
+  r.position.y += glide * 0.8; h.cape.rotation.x += glide * 0.6; h.cape.scale.x = 1 + glide * 1.1
+  // boots: little puffs of dust, golden for golden boots
+  if ((puffT += dt) > (gliding ? 0.08 : 0.16)) { puffT = 0
+    if (gliding) sprinkle(v3.copy(r.position).add(q1.set(0, 0.6, 0.5)), 1, 0.8, GREEN)
+    else if (running && s.armor > 0) sprinkle(v3.copy(r.position).setY(0.1), 1, 0.7, s.armor > 4 ? GILT : DUST) }
+  // moon horns: a little moon circles, and pops over to one more minion
+  if (hit && b.help == 'moon' && !b.sent) { const f = foe ? boss?.pals[b.pal - 4] : foes.find(f => f.i == s.i + 1); if (f) { b.sent = 1; moonTo.copy(f.root.position).setY(0.8) } }
+  moonOut += ((hit && b.sent ? 1 : 0) - moonOut) * soft(12); moon.visible = !!has(1); moon.scale.setScalar(0.17 * heroSize)
+  moon.position.set(cos(clock * 1.8) * 1.15, 1.25 + sin(clock * 1.3) * 0.15, sin(clock * 1.8) * 1.15).multiplyScalar(heroSize).add(r.position).lerp(moonTo, moonOut)
+  // amber sword: a warm ring rolls out
+  ember.visible = hit && b.help == 'amber'; if (ember.visible) { ember.position.set(0, 0.5, -s.d); ember.scale.set(0.3 + ease(q) * 3.4, 0.3 + ease(q) * 3.4, 4); ember.material.opacity = 0.8 * sin(PI * q) }
+  // frost shield: an ice bubble grows just before the attack lands
+  iced += (((b?.st == 'wind' && b.ice && b.t > WIND - 0.6) || demo(3) ? 1 : 0) - iced) * soft(7); ice.visible = iced > 0.02
+  ice.position.copy(r.position); ice.position.y += 0.8 * heroSize; ice.scale.setScalar(max(0.01, 1.3 * heroSize * iced)); ice.material.opacity = 0.32 * iced
+  // star crown: stars drift down onto the boss with the big blast
+  falls.forEach((o, i) => {
+    const p = hit && b.blast && boss && s.gear[4] ? (q - i * 0.07) / 0.55 : 0; if (!(o.visible = p > 0 && p < 1)) return
+    o.position.set(boss.root.position.x + sin(i * 2.4) * 2.2, mix(10, 2, p * p), boss.root.position.z + 1.5 + cos(i * 2.4)); o.rotation.y = clock * 2 + i; o.scale.setScalar(1.3 * min(1, p * 4, (1 - p) * 4))
+  })
 }
 function actHint() { // after a few quiet seconds, a soft glow says "your turn"
   const waiting = s.mode == 'wait' || (s.mode == 'beat' && s.beat.st == 'ready' && s.idle > 2)
@@ -403,7 +439,7 @@ function camera(dt, k = 1) {
 }
 
 function hud(dt) {
-  if (bannerT > 0 && (bannerT -= dt) <= 0) show('banner', false)
+  if (bannerT > 0 && (bannerT -= dt) <= 0) after ? banner(after, 1.7) : show('banner', false)
   const m = s.mode, foe = game.foe(), e = s.enc[s.i]; show('title', m == 'title' && !loading)
   sub(loading ? '' : m == 'title' ? 'PRESS' : m == 'map' && map ? REGIONS[s.sel].name : '')
   show('life', !loading && !!e && m in { walk: 1, beat: 1, wait: 1, open: 1, intro: 1, phase: 1, win: 1 }); el('blood').style.width = s.life * 100 + '%'
@@ -413,10 +449,10 @@ function hud(dt) {
     if (el('name').textContent != name) el('name').textContent = name
     if (el('fill').style.width != w) el('fill').style.width = w
   }
-  const cue = (at, text) => { if (s.t >= at && s.t - dt < at) banner(text, 3) }
+  const cue = (at, text, next) => { if (s.t >= at && s.t - dt < at) banner(text, next ? 1.7 : 3, next) }
   if (m == 'intro') cue(0.6, foe.name)
   if (m == 'phase') cue(5.2, foe.names[s.phase])
-  if (m == 'win') { cue(0.6, e.type == 'mini' ? 'NEW FRIEND' : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(4.2, REGIONS[s.region].gear); if (s.t > 4.2 && s.t - dt <= 4.2) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g, s.armor, s.region == 2 ? AMBER : s.weapon); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
+  if (m == 'win') { cue(0.6, e.type == 'mini' ? 'NEW FRIEND' : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(4.2, REGIONS[s.region].gear, DOES[REGIONS[s.region].gear]); if (s.t > 4.2 && s.t - dt <= 4.2) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g, s.armor, s.region == 2 ? AMBER : s.weapon); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
   if (m == 'end') cue(2, 'LITTLE EMBER')
 }
 
@@ -438,6 +474,7 @@ function tick(dt) {
   for (const e of game.ev.splice(0)) on(e)
   if (map) map.update(clock, s.prog, game.open())
   if (level) { actHero(dt); actLevel(dt) }
+  actGear(dt)
   if (map || s.mode == 'go') { wave.visible = gust.visible = orb.visible = false; halo.material.opacity = 0 } else actHint()
   camera(dt); sky.update(cam, clock); actCoins(dt); drift(dt); hud(dt); song(dt)
   const z = map ? 0 : -s.d - 4; sun.target.position.set(0, 0, z); sun.position.set(-14, 24, z + 14)

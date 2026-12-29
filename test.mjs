@@ -47,6 +47,22 @@ for (let r = 0; r < 6; r++) { // every region's minions stay in range, and hardl
   const combo = type => { const g = newGame({ weapon: type && { type, color: '#ffffff', name: 'X' } }), m = []; g.start(0, 0); for (let i = 0; m.length < 3; i++) { assert(i < 9999); if (i % 60 == 0) g.press(); g.step(1 / 60); for (const e of g.ev.splice(0)) if (e.type == 'hit') m.push(g.s.beat.move) } return m.join() }
   assert.equal(new Set([null, ...WEAPONS].map(combo)).size, 7)
 }
+{ // gear and armor do things
+  const until = (g, f) => { for (let i = 0; i < 60 * 60 && !f(); i++) { g.s.idle = 0; g.step(1 / 60) } assert(f()) }
+  const run = armor => { const g = newGame({ armor }); g.start(0, 0); for (let i = 0; i < 60; i++) g.step(1 / 60); return g.s.d }
+  assert(run(1) > run(0) && run(5) > run(1)) // boots
+  const boss = save => { const g = newGame(save); g.start(0, 2); g.s.i = g.s.enc.length - 1; g.s.d = g.s.enc.at(-1).d - 9; until(g, () => g.s.mode == 'beat' && g.s.beat.st == 'ready'); return g }
+  const dip = armor => { const g = boss({ armor }); g.s.life = 1; g.ev.length = 0; until(g, () => g.ev.some(e => e.type == 'ouch')); return 1 - g.s.life }
+  assert(dip(2) < dip(0) && dip(6) < dip(2)) // chestplate
+  const heal = armor => { const g = newGame({ armor }); g.s.life = 0.5; g.step(1); return g.s.life }; assert(heal(4) > heal(0) && heal(8) > heal(4)) // helmet
+  const gang = save => { const g = newGame(save); g.start(0, 0); g.s.enc[1].type = 'foe'; g.s.enc[1].row = 2; until(g, () => g.s.mode == 'beat'); g.press(); until(g, () => g.s.mode == 'walk'); return g.s }
+  assert.deepEqual([0, 3, 7].map(armor => gang({ armor }).gold), [1, 2, 3]) // gloves
+  assert.equal(gang({}).i, 1); assert.equal(gang({ gear: [0, 1, 0, 0, 0] }).i, 2) // moon horns bonk one more
+  { const g = newGame({ gear: [0, 0, 1, 0, 0] }); g.start(0, 0); g.s.aids = 2; g.s.enc[1].type = 'foe'; g.s.enc[1].row = 2; until(g, () => g.s.mode == 'beat'); g.press(); assert.equal(g.s.beat.help, 'amber') }
+  const count = gear => { const g = boss({ gear }), n = { ouch: 0, bounce: 0 }; for (let i = 0; i < 60 * 60; i++) { g.s.idle = 0; g.step(1 / 60); for (const e of g.ev.splice(0)) if (e.type == 'bounce' || e.big) n[e.type]++ } return n }
+  assert.equal(count([0, 0, 0, 0, 0]).bounce, 0); const n = count([0, 0, 0, 1, 0]); assert(n.bounce > 3 && n.ouch > 3) // frost shield stops some
+  for (const [crown, need] of [[0, 4], [1, 3]]) { const g = boss({ gear: [0, 0, 0, 0, crown] }); g.s.charge = need - 1; assert(!g.full()); g.s.charge = need; g.press(); assert(g.s.beat.blast); assert.equal(g.s.hp, 7 - crown) } // star crown
+}
 // Broken saves must not break the game.
 assert.deepEqual(newGame({ prog: [9, 'x', null, -4] }).s.prog, [3, 0, 0, 0, 0])
 assert.equal(REGIONS.length, 6); console.log('ok')
