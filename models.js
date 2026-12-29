@@ -39,7 +39,7 @@ function batWing(to, side, bone, skin, s) {
 const crown = (to, y, r, n = 7, m = gold(), h = 0.5) => { const g = group(to, 0, y, 0); add(g, 'hoop', m, [0, 0, 0], [r, r, r * 1.6], [Math.PI / 2, 0, 0]); for (let i = 0; i < n; i++) { const a = i / n * 6.283; add(g, 'cone', m, [Math.sin(a) * r, h / 2, Math.cos(a) * r], [r * 0.2, h, r * 0.2]) } return g }
 const base = () => { const root = new T.Group(), body = group(root); return { root, body, legs: [], wings: [], grow: [[], []] } }
 // grow[0] appears in phase two, grow[1] in phase three
-const later = (p, n, o) => { o.userData.full = o.scale.clone(); p.grow[n].push(o); return o }
+const later = (p, n, o) => { p.grow[n].push(o); return o }
 
 export function knight() { // a small kid in a tunic with a stick, who finds armor along the way
   const p = base(), b = p.body, steel = mat('#a9b8c4', 0, 0.55), dark = mat('#4b6072', 0, 0.3), golden = mat('#f0b93a', 0.22, 0.6), skin = mat('#e8b48c'), wood = mat('#8a5f3a')
@@ -116,12 +116,38 @@ function quad(o) { // about 3 tall
   if (o.ears) for (const k of [-1, 1]) add(p.head, 'cone', m, [k * 0.35, 0.6, -0.05], [0.17, 0.6, 0.12], [0, 0, -k * 0.2])
   p.tail = group(b, 0, 2, -1.4); return p
 }
-// A skin that changes with every round: [colour, glow] for round one, two, three (and after winning, if given)
-function skin(...looks) { const m = new T.MeshStandardMaterial({ flatShading: true, roughness: 0.8, side: T.DoubleSide }); m.userData.looks = looks.map(([c, g = 0]) => [new T.Color(c), g]); return m }
-export function form(p, v) { // v: 0 round one, 1 round two, 2 round three; in between is mid-change
-  for (const m of p.skins || []) { const L = m.userData.looks, i = Math.min(Math.floor(v), L.length - 1), a = L[i], b = L[Math.min(i + 1, L.length - 1)], f = v - Math.floor(v); m.color.copy(a[0]).lerp(b[0], f); m.emissive.copy(m.color); m.emissiveIntensity = a[1] + (b[1] - a[1]) * f }
+// A skin that changes with every round: [colour, glow] for round one, two, three (and after winning, if given).
+// The new look spreads over the body from one spot, with a glowing rim, so you can watch it happen.
+function skin(...looks) {
+  const m = new T.MeshStandardMaterial({ flatShading: true, roughness: 0.8, side: T.DoubleSide }), u = m.userData.u = { uA: { value: new T.Vector4() }, uB: { value: new T.Vector4() }, uAt: { value: new T.Vector3() }, uR: { value: -9 }, uRim: { value: new T.Color() } }
+  m.userData.looks = looks.map(([c, g = 0]) => { const k = new T.Color(c); return new T.Vector4(k.r, k.g, k.b, g) })
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = (modelMatrix * vec4(transformed, 1.)).xyz;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; uniform vec4 uA, uB; uniform vec3 uAt, uRim; uniform float uR;')
+      .replace('#include <color_fragment>', 'float far = distance(vAt, uAt) + .35 * sin(vAt.x * 3.1 + vAt.y * 2.3) * sin(vAt.z * 2.7 + vAt.y * 3.7);\nvec4 lk = mix(uB, uA, smoothstep(uR - .25, uR, far)); diffuseColor.rgb = lk.rgb;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = lk.rgb * lk.a + uRim * 1.1 * smoothstep(uR - 1.1, uR - .15, far) * (1. - smoothstep(uR - .15, uR + .1, far));')
+  }
+  return m
+}
+export function form(p, v, at, reach = 1, rim = '#ffffff') { // v: 0 round one, 1 round two, 2 round three; in between is mid-change, spreading from at
+  for (const m of p.skins || []) { const { looks: L, u } = m.userData, i = Math.min(Math.floor(v), L.length - 1), f = v - Math.floor(v); u.uA.value.copy(L[i]); u.uB.value.copy(L[Math.min(i + 1, L.length - 1)]); u.uR.value = f ? f * reach : -9; if (f && at) { u.uAt.value.copy(at); u.uRim.value.set(rim) } }
   p.morph?.(v)
 }
+// How each big boss changes, for rounds two and three. at: where on the body it starts. shed: what breaks off. prop: a moon to swallow, a sword to draw. start: when.
+export const CHANGE = {
+  giant: [{ at: [0, 1.7, 1], rim: '#ffa030', shed: '#8f948c' }, { at: [0, 0, 0], rim: '#fff0a0', shed: '#3b302e' }],
+  wolf: [{ at: [0, 1.8, 1.2], rim: '#d8ecff', prop: 'moon', start: 3 }, { at: [0, 2.5, -0.3], rim: '#ffffff' }],
+  stag: [{ at: [0, 4.4, 1.4], rim: '#ffb52e' }, { at: [0, 0, 0.4], rim: '#fff0a0', shed: '#3a2622' }],
+  dragon: [{ at: [0, 1.8, 1], rim: '#8fe6ff', shed: '#cdeefc' }, { at: [0, 1.6, -3.5], rim: '#ffffff', reach: 8.5 }],
+  lion: [{ at: [0, 3, 1.4], rim: '#ffd050' }, { at: [0, 1.7, -1.8], rim: '#8f8cff' }],
+  king: [{ at: [0, 2.2, -0.8], rim: '#e58cff', shed: '#383358' }, { at: [0, 1.75, 0.95], rim: '#fff0a0', prop: 'sword', start: 2 }],
+}
+export function grown(p, n, q) { // q: 0 to 1. The new parts of round n sprout one after another
+  p.bits[n].forEach(([o, at]) => { const x = Math.max(0, Math.min(1, (q - at * 0.65) / 0.35)), e = x * x * (3 - 2 * x); o.visible = x > 0; o.scale.copy(o.userData.full).multiplyScalar(Math.max(0.001, e + 0.16 * Math.sin(Math.PI * x))) })
+}
+export const blade = () => { const g = new T.Group(); add(g, 'box', shine('#ffe9a0', 1.1), [0, 1.1, 0], [0.26, 2.2, 0.09]); add(g, 'box', gold(), [0, 0, 0], [0.95, 0.16, 0.18]); add(g, 'tube', '#6b4a30', [0, -0.3, 0], [0.09, 0.55, 0.09]); g.add(glow('#ffd76a', 3.4, 0.5)); return g }
+export const moonball = () => { const g = new T.Group(); add(g, 'ball', shine('#eef4ff', 1), [0, 0, 0], 1); g.add(glow('#cfe2ff', 5, 0.6)); return g }
 // things that circle a boss in its last round
 function circling(p, y, r, n, make) { const o = p.orbit = later(p, 1, group(p.body, 0, y, 0)); for (let i = 0; i < n; i++) { const a = i / n * 6.283, g = group(o, Math.sin(a) * r, Math.sin(i * 2.1) * 0.3, Math.cos(a) * r); g.rotation.y = a; make(g, i) } }
 const MAKE = {
@@ -143,17 +169,17 @@ const MAKE = {
       add(a, 'rock', lava, [0, -1.35, 0.05], [0.6, 0.62, 0.6]); for (let i = 0; i < 3; i++) add(a, 'rock', dark, [k * (0.4 - i * 0.05), -1.25 - i * 0.18, 0.35 - i * 0.35], 0.24); const g = glow('#ff7a22', 2.4, 0.5); g.position.y = -1.35; a.add(g)
     }
     const eye = later(p, 0, group(p.body, 0, 1.72, 0.98)); add(eye, 'ball', dark, [0, 0, -0.08], [0.66, 0.5, 0.2]); add(eye, 'ball', shine('#ffd23f', 1.3), [0, 0, 0], [0.52, 0.38, 0.2]); add(eye, 'ball', shine('#ff4a12', 1), [0, 0, 0.12], [0.24, 0.3, 0.12]); add(eye, 'ball', '#1d0f0a', [0, 0, 0.21], [0.09, 0.22, 0.06]); eye.add(glow('#ff8a2a', 2.6, 0.55)); p.belly = eye
-    p.entry = 'erupt'; const back = later(p, 0, group(p.body, 0, 2.5, -0.75)); for (let i = 0; i < 5; i++) add(back, 'cone', i % 2 ? lava : dark, [(i - 2) * 0.42, 0.45 - Math.abs(i - 2) * 0.12, 0], [0.24, 1.5 - Math.abs(i - 2) * 0.25, 0.24], [-0.45, 0, -(i - 2) * 0.25])
+    const back = later(p, 0, group(p.body, 0, 2.5, -0.75)); for (let i = 0; i < 5; i++) add(back, 'cone', i % 2 ? lava : dark, [(i - 2) * 0.42, 0.45 - Math.abs(i - 2) * 0.12, 0], [0.24, 1.5 - Math.abs(i - 2) * 0.25, 0.24], [-0.45, 0, -(i - 2) * 0.25])
     const tr = later(p, 1, group(p.head, 0, 0.8)); add(tr, 'pole', '#7a5a34', [0, 0.5, 0], [0.22, 1.2, 0.22]); for (let i = 0; i < 9; i++) add(tr, 'ball', shine(i % 2 ? '#f3bd4c' : '#ffe08a', 0.5), [Math.sin(i * 0.7) * (i < 7 ? 0.95 : 0.3), 1.3 + (i % 3) * 0.32, Math.cos(i * 0.7) * (i < 7 ? 0.95 : 0.3)], 0.6)
     circling(p, 1.9, 2.7, 7, (g, i) => add(g, 'rock', i % 2 ? shine('#ffd36b', 0.7) : st, [0, 0, 0], 0.27 + (i % 3) * 0.08))
     return p
   },
-  wolf() { const m = skin(['#6f86b8'], ['#27357e', 0.15], ['#9db9ff', 0.3]), m2 = skin(['#c9d8f5'], ['#6fc4ff', 0.9], ['#ffffff', 0.55]), p = quad({ m, m2, ears: 1, eye: '#e8f4ff' }); p.skins = [m, m2]; p.entry = 'comet'; circling(p, 2.1, 2.7, 6, (g, i) => add(g, 'ball', shine('#eaf2ff', 0.9), [0, 0, 0], 0.16 + 0.07 * i)); for (let i = 0; i < 3; i++) add(p.tail, 'ball', i == 2 ? m2 : m, [0, i * 0.25, -i * 0.5 - 0.3], [0.32, 0.32, 0.5]); for (let i = 0; i < 7; i++) add(p.body, 'cone', m2, [Math.sin(i - 3) * 0.75, 2.4 + Math.cos(i - 3) * 0.45, 0.8], [0.25, 0.8, 0.25], [-0.8, 0, -(i - 3) * 0.35])
+  wolf() { const m = skin(['#6f86b8'], ['#27357e', 0.15], ['#9db9ff', 0.3]), m2 = skin(['#c9d8f5'], ['#6fc4ff', 0.9], ['#ffffff', 0.55]), p = quad({ m, m2, ears: 1, eye: '#e8f4ff' }); p.skins = [m, m2]; circling(p, 2.1, 2.7, 6, (g, i) => add(g, 'ball', shine('#eaf2ff', 0.9), [0, 0, 0], 0.16 + 0.07 * i)); for (let i = 0; i < 3; i++) add(p.tail, 'ball', i == 2 ? m2 : m, [0, i * 0.25, -i * 0.5 - 0.3], [0.32, 0.32, 0.5]); for (let i = 0; i < 7; i++) add(p.body, 'cone', m2, [Math.sin(i - 3) * 0.75, 2.4 + Math.cos(i - 3) * 0.45, 0.8], [0.25, 0.8, 0.25], [-0.8, 0, -(i - 3) * 0.35])
     const moon = later(p, 0, group(p.body, 0, 4, -0.8)); for (let i = 0; i < 9; i++) { const a = -2.3 + i * 0.575; add(moon, 'ball', shine('#dfeaff', 1.2), [Math.sin(a) * 1.4, -Math.cos(a) * 1.4, 0], 0.13 + 0.16 * Math.cos(a / 1.6)) } for (const k of [-1, 1]) { const w = later(p, 1, wing(p.body, k, shine('#a8c4ff', 0.6), '#ffffff', 1.3)); w.position.set(k * 0.5, 2.5, -0.2); p.wings.push(w) } return p },
   stag() { // a stag, then a beast of embers, then a walking golden tree
     const m = skin(['#a8643a'], ['#3a2622', 0.1], ['#b98a45', 0.15]), m2 = skin(['#ecd3a8'], ['#ff7a22', 0.95], ['#ffe9a0', 0.7]), hoof = skin(['#4a3322'], ['#ff9a2e', 0.9], ['#7a5230'])
     const p = quad({ m, m2, ears: 1, paw: hoof }), b = p.body, h = p.head, horn = gold(), coal = mat('#2f2220'), bark = mat('#7a5230'), fire = [shine('#ff6a1f', 0.9), shine('#ffb52e', 1), shine('#ffe07a', 1)], leaf = [shine('#f3b13c', 0.4), shine('#ffd166', 0.5), shine('#e88a2e', 0.35)]
-    p.skins = [m, m2, hoof]; p.entry = 'bloom'; add(p.tail, 'ball', m2, [0, 0, -0.1], 0.28)
+    p.skins = [m, m2, hoof]; add(p.tail, 'ball', m2, [0, 0, -0.1], 0.28)
     // branches: [x, y, lean, length]; tip(group, x, y, i) dresses the end of each
     const antler = (to, k, s, hm, rows, tip) => { const a = group(to, k * 0.3, 0.4); rows.forEach(([x, y, r, l], i) => { add(a, 'pole', hm, [k * x * s, y * s, 0], [0.09 * s, l * s, 0.09 * s], [0, 0, -k * r]); tip?.(a, k * (x + Math.sin(r) * l / 2) * s, (y + Math.cos(r) * l / 2) * s, i) }); return a }
     const first = [[0.3, 0.45, 0.6, 1.1], [0.8, 1.05, 0.9, 0.9], [0.55, 1.35, 0.1, 0.9], [1.15, 1.55, 0.3, 0.8], [0.25, 0.95, -0.2, 0.6]], wide = [[0.45, 0.3, 1, 1.2], [1.3, 0.72, 1.15, 0.95], [0.72, 0.8, 0.1, 0.75], [1.3, 1.1, 0.15, 0.75], [1.95, 1.1, 0.75, 0.7]]
@@ -193,12 +219,12 @@ const MAKE = {
     p.tail = group(b, 0, 1.75, -1.4); for (let i = 0; i < 8; i++) { const r = 0.55 - i * 0.055, y = -Math.sin(i * 0.4) * 0.6; add(p.tail, 'ball', m, [Math.sin(i * 0.5) * 0.3, y, -i * 0.44], [r, r, 0.42]); add(p.tail, 'cone', ice, [Math.sin(i * 0.5) * 0.3, y + r, -i * 0.44], [0.08, 0.36, 0.14], [-0.4, 0, 0]) } for (const k of [-1, 1]) add(p.tail, 'cone', ice, [-0.1 + k * 0.2, -0.2, -3.6], [0.2, 0.75, 0.08], [-1.57, 0, k * 0.5])
     for (let i = 0; i < 5; i++) add(b, 'cone', ice, [0, 2.8 - Math.abs(i - 1.5) * 0.06, 0.45 - i * 0.4], [0.12, 0.6, 0.22], [-0.3, 0, 0])
     for (const k of [-1, 1]) { const w = batWing(b, k, dk, mat('#a9dcf5', 0.15), 1.25); w.position.set(k * 0.6, 2.5, 0); p.wings.push(w); const w2 = later(p, 0, batWing(b, k, ice, shine('#d8f6ff', 0.35), 0.85)); w2.position.set(k * 0.55, 2.2, -0.9); p.wings.push(w2) }
-    later(p, 1, crown(h, 0.42, 0.5, 9, ice, 0.9)); p.flies = 1; p.skins = [m, dk, belly]; p.entry = 'comet'; circling(p, 2, 3, 8, g => add(g, 'cone', ice, [0, 0, 0], [0.16, 1, 0.16], [0, 0, 0.3])); return p
+    later(p, 1, crown(h, 0.42, 0.5, 9, ice, 0.9)); p.flies = 1; p.skins = [m, dk, belly]; circling(p, 2, 3, 8, g => add(g, 'cone', ice, [0, 0, 0], [0.16, 1, 0.16], [0, 0, 0.3])); return p
   },
-  lion() { const m = skin(['#e3b965'], ['#e0641e', 0.2], ['#2b2a7c', 0.3]), m2 = skin(['#fff0c9'], ['#ffc23a', 0.9], ['#ffd76a', 0.9]), p = Object.assign(quad({ m, m2, ears: 0, eye: '#fffbe0' }), { skins: [m, m2], entry: 'comet' }), mane = (n, r, l, mm) => { const g = group(p.head, 0, 0, -0.18); for (let i = 0; i < n; i++) { const a = i / n * 6.283; add(g, 'cone', mm, [Math.sin(a) * r, Math.cos(a) * r, 0], [0.24, l, 0.2], [0, 0, -a]) } return g }; circling(p, 2, 2.8, 9, (g, i) => { for (const r of [0, Math.PI / 3, -Math.PI / 3]) add(g, 'ball', shine('#ffe89a', 1.2), [0, 0, 0], [0.07, 0.26 + (i % 3) * 0.06, 0.07], [0, 0, r]) }); mane(12, 0.72, 0.7, mat('#c8803a')); later(p, 0, mane(16, 1.05, 1.1, shine('#ffd980', 0.8))); for (let i = 0; i < 4; i++) add(p.tail, 'ball', i == 3 ? shine('#ffd980', 1) : m, [0, i * 0.3, -i * 0.3 - 0.1], i == 3 ? 0.32 : 0.15)
+  lion() { const m = skin(['#e3b965'], ['#e0641e', 0.2], ['#2b2a7c', 0.3]), m2 = skin(['#fff0c9'], ['#ffc23a', 0.9], ['#ffd76a', 0.9]), p = Object.assign(quad({ m, m2, ears: 0, eye: '#fffbe0' }), { skins: [m, m2] }), mane = (n, r, l, mm) => { const g = group(p.head, 0, 0, -0.18); for (let i = 0; i < n; i++) { const a = i / n * 6.283; add(g, 'cone', mm, [Math.sin(a) * r, Math.cos(a) * r, 0], [0.24, l, 0.2], [0, 0, -a]) } return g }; circling(p, 2, 2.8, 9, (g, i) => { for (const r of [0, Math.PI / 3, -Math.PI / 3]) add(g, 'ball', shine('#ffe89a', 1.2), [0, 0, 0], [0.07, 0.26 + (i % 3) * 0.06, 0.07], [0, 0, r]) }); mane(12, 0.72, 0.7, mat('#c8803a')); later(p, 0, mane(16, 1.05, 1.1, shine('#ffd980', 0.8))); for (let i = 0; i < 4; i++) add(p.tail, 'ball', i == 3 ? shine('#ffd980', 1) : m, [0, i * 0.3, -i * 0.3 - 0.1], i == 3 ? 0.32 : 0.15)
     for (const k of [-1, 1]) { const w = later(p, 1, wing(p.body, k, shine('#fff0bf', 0.5), '#ffffff', 1.6)); w.position.set(k * 0.5, 2.4, -0.3); p.wings.push(w) } return p },
-  king() { const m = skin(['#4a4668'], ['#5a22a8', 0.35], ['#dca22c', 0.35], ['#e8c26a', 0.15]), m2 = skin(['#2f2c49'], ['#c04dff', 0.8], ['#fff0b0', 0.85], ['#fff0c0', 0.5]), p = biped({ m, m2, shape: 'ball', eye: '#cdb8ff' }); add(p.body, 'pole', '#383358', [0, 1.5, -0.65], [1.3, 2.7, 0.2]); crown(p.head, 0.72, 0.5, 7, gold(), 0.7); const sw = group(p.armR, 0, -1.35, 0.1); add(sw, 'box', shine('#a995ff', 0.6), [0, 0, 1.7], [0.3, 0.1, 2.9]); add(sw, 'box', gold(), [0, 0, 0.25], [0.95, 0.18, 0.18]); p.skins = [m, m2]
-    for (const k of [-1, 1]) { const w = later(p, 0, wing(p.body, k, shine('#8b78e6', 0.5), '#5a4e9c', 1.4)); w.position.set(k * 0.6, 2.2, -0.7); p.wings.push(w) } p.entry = 'bloom'; circling(p, 2.3, 2.7, 8, g => { add(g, 'box', shine('#ffd76a', 1), [0, -0.3, 0], [0.14, 1.3, 0.05]); add(g, 'box', gold(), [0, 0.42, 0], [0.5, 0.09, 0.09]); add(g, 'tube', '#6b4a30', [0, 0.6, 0], [0.05, 0.3, 0.05]) }); const halo = later(p, 1, group(p.head, 0, 0.5, -0.6)); add(halo, 'hoop', shine('#ffd36b', 1.4), [0, 0, 0], [1.5, 1.5, 1]); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; add(halo, 'cone', shine('#ffd36b', 1.2), [Math.sin(a) * 1.9, Math.cos(a) * 1.9, 0], [0.1, 0.6, 0.1], [0, 0, -a]) } return p },
+  king() { const m = skin(['#4a4668'], ['#5a22a8', 0.35], ['#dca22c', 0.35], ['#e8c26a', 0.15]), m2 = skin(['#2f2c49'], ['#c04dff', 0.8], ['#fff0b0', 0.85], ['#fff0c0', 0.5]), p = biped({ m, m2, shape: 'ball', eye: '#cdb8ff' }); const cloak = add(p.body, 'pole', '#383358', [0, 1.5, -0.65], [1.3, 2.7, 0.2]); p.morph = v => { cloak.visible = v < 0.9; cloak.scale.y = 2.7 * Math.max(0.01, 1 - v); cloak.position.y = 1.5 + 1.35 * Math.min(1, v) }; crown(p.head, 0.72, 0.5, 7, gold(), 0.7); const sw = group(p.armR, 0, -1.35, 0.1); add(sw, 'box', shine('#a995ff', 0.6), [0, 0, 1.7], [0.3, 0.1, 2.9]); add(sw, 'box', gold(), [0, 0, 0.25], [0.95, 0.18, 0.18]); p.skins = [m, m2]
+    for (const k of [-1, 1]) { const w = later(p, 0, wing(p.body, k, shine('#8b78e6', 0.5), '#5a4e9c', 1.4)); w.position.set(k * 0.6, 2.2, -0.7); p.wings.push(w) } circling(p, 2.3, 2.7, 8, g => { add(g, 'box', shine('#ffd76a', 1), [0, -0.3, 0], [0.14, 1.3, 0.05]); add(g, 'box', gold(), [0, 0.42, 0], [0.5, 0.09, 0.09]); add(g, 'tube', '#6b4a30', [0, 0.6, 0], [0.05, 0.3, 0.05]) }); const halo = later(p, 1, group(p.head, 0, 0.5, -0.6)); add(halo, 'hoop', shine('#ffd36b', 1.4), [0, 0, 0], [1.5, 1.5, 1]); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; add(halo, 'cone', shine('#ffd36b', 1.2), [Math.sin(a) * 1.9, Math.cos(a) * 1.9, 0], [0.1, 0.6, 0.1], [0, 0, -a]) } return p },
 }
 MAKE.wild = o => { // put together from the parts the rules picked
   const m = mat(o.c), m2 = mat(o.c2), ac = mat(o.accent), p = o.beast ? quad({ m, m2, ears: 0 }) : biped({ m, m2, shape: o.rock ? 'rock' : 'ball', wide: o.wide }), h = p.head, top = o.beast ? 0.42 : 0.72
@@ -222,15 +248,16 @@ MAKE.wild = o => { // put together from the parts the rules picked
   for (let i = 0; i < o.spots; i++) add(p.body, 'ball', ac, o.beast ? [(i % 2 ? 1 : -1) * 0.66, 1.75 + (i % 3) * 0.25, 0.1 - i * 0.2] : [(i % 3 - 1) * 0.42, 1.35 + (i / 3 | 0) * 0.45, 0.93], [0.15, 0.15, 0.12])
   return p
 }
-export function flower() { // a huge bud that wraps a boss up; open: 0 shut, 1 wide open
-  const g = new T.Group(), petals = []
-  for (let i = 0; i < 12; i++) { const turn = group(g); turn.rotation.y = i / 12 * 6.283 + (i % 2) * 0.1; const hinge = group(turn, 0, 0, i % 2 ? 1.1 : 0.85); add(hinge, 'ball', shine(i % 2 ? '#e0532f' : '#ffb84a', 0.45), [0, 2.1, 0], [1, 2.4, 0.16]); petals.push(hinge) }
-  g.open = v => petals.forEach((h, i) => { h.rotation.x = -0.3 + v * (1.75 + (i % 2) * 0.2) }); return g
+export function creature(kind, look) {
+  const p = MAKE[kind](look)
+  p.bits = p.grow.map(set => set.flatMap(o => { // the small pieces of everything that appears later; dragon wings unfold in one go
+    const list = []; if (o.userData.flap) list.push(o); else o.traverse(c => { if (c.isMesh || c.isSprite) list.push(c) })
+    return list.map((c, i) => { c.userData.full = c.scale.clone(); return [c, list.length > 1 ? i / (list.length - 1) : 0.4] })
+  }))
+  grown(p, 0, 0); grown(p, 1, 0); form(p, 0); return p
 }
-export function creature(kind, look) { const p = MAKE[kind](look); for (const set of p.grow) for (const o of set) o.scale.setScalar(0.001); form(p, 0); return p }
 // Minions: every region has two families (r and r + 6) and the odd stranger; the rest is rolled fresh for each one.
 const PUFF = ['#8f9a80', '#e0785a', '#c94a38', '#4d6f9e', '#ffd36b', '#8d6fe0', '#b98258', '#7fb8e8', '#e0668a', '#8b93a6', '#7f9fe0', '#6b6480']
-const POWER = [['#ff6a1f', '#ffc04a'], ['#6fc4ff', '#e6f2ff'], ['#ff7a22', '#ffcf5a'], ['#7fe6ff', '#ffffff'], ['#ffb52e', '#fff0a8'], ['#b04dff', '#ff9af0']] // what lights them up in rounds two and three
 const KIND = [
   (p, b, m, x) => { // pebble: a baby stone giant
     add(b, 'rock', m, [0, 0.66, 0], [0.62, 0.62, 0.56]); for (const k of [-1, 1]) add(b, 'rock', m, [k * 0.72, 0.5, 0.1], [0.24, 0.32, 0.24])
@@ -293,26 +320,12 @@ const EXTRA = [ // worn on the head, whatever the family
   h => { add(h, 'tube', '#f0e6d0', [0, 0.05, 0], [0.09, 0.3, 0.09]); add(h, 'cone', shine('#ffb52e', 1), [0, 0.32, 0], [0.09, 0.28, 0.09]) },
   h => { for (const k of [-1, 1]) add(h, 'ball', '#a9cf62', [k * 0.17, 0.2, 0], [0.2, 0.07, 0.12], [0, 0, k * 0.4]); add(h, 'tube', '#6f8a4e', [0, 0.05, 0], [0.04, 0.35, 0.04]) },
 ]
-const blade = (to, x, y, z, c, lean = 0) => { const g = group(to, x, y, z); g.rotation.z = lean; add(g, 'box', shine(c, 0.9), [0, 0.2, 0], [0.1, 0.75, 0.05]); add(g, 'box', gold(), [0, -0.2, 0], [0.3, 0.07, 0.08]) }
-const SURGE = [ // round two: one of these
-  (g, c, c2) => { for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.62; add(g, 'cone', shine(i % 2 ? c2 : c, 0.9), [Math.sin(a) * 0.75, 0.8 + Math.cos(a) * 0.7, -0.3], [0.19, 0.85, 0.19], [0, 0, -a]) } },
-  (g, c, c2) => { for (const k of [-1, 1]) { add(g, 'cone', shine(c, 0.9), [k * 0.65, 1.25, -0.05], [0.17, 0.9, 0.17], [0, 0, -k * 0.6]); add(g, 'cone', shine(c2, 0.9), [k * 0.8, 0.75, -0.1], [0.14, 0.6, 0.14], [0, 0, -k * 1.2]) } },
-  (g, c, c2) => { for (const k of [-1, 0, 1]) add(g, 'ball', shine(k ? c : c2, 1), [k * 0.75, 1.45 - Math.abs(k) * 0.3, -0.1], 0.17) },
-  (g, c, c2) => { for (let i = 0; i < 4; i++) add(g, 'rock', shine(i % 2 ? c2 : c, 0.9), [(i - 1.5) * 0.42, 1.15 + (i % 2) * 0.25, -0.35], [0.16, 0.5, 0.16], [0, 0, (1.5 - i) * 0.3]) },
-]
-const GLORY = [ // round three: one of these as well
-  (g, c, c2, y) => { add(g, 'hoop', gold(), [0, y, 0], [0.36, 0.36, 0.8], [1.57, 0, 0]); for (let i = 0; i < 5; i++) add(g, 'cone', gold(), [Math.sin(i * 1.257) * 0.36, y + 0.2, Math.cos(i * 1.257) * 0.36], [0.09, 0.36, 0.09]) },
-  (g, c, c2, y) => { add(g, 'hoop', shine('#ffe89a', 1.1), [0, y, -0.4], 0.62) },
-  (g, c, c2) => { for (const k of [-1, 1]) for (let i = 0; i < 3; i++) add(g, 'cone', shine(i % 2 ? c : c2, 0.7), [k * (0.75 + i * 0.12), 1.2 - i * 0.3, -0.3], [0.15, 1.1 - i * 0.2, 0.05], [0, 0, -k * (0.8 + i * 0.35)]) },
-  (g, c, c2, y) => { for (const k of [-1, 0, 1]) blade(g, k * 0.6, y + 0.35 - Math.abs(k) * 0.25, -0.2, '#ffd76a', -k * 0.35) },
-]
-export function puff(r, look, swarm) { // swarm: stands with a boss, and powers up whenever it does
+export function puff(r, look) {
   const p = base(), f = look.kind, [hy, ez, ex, top, feet] = FIT[f], b = group(p.body), m = mat(look.color || PUFF[f]); p.head = group(b, 0, hy)
   KIND[f](p, b, m, look.hat % 3); b.scale.set(look.wide * (f == 1 ? 0.8 : 1), look.tall, f == 1 ? 0.9 : 1)
   if (look.eyes == 2) eyes(p.head, ex, 0, ez, ex * 0.62, look.glare); else for (const [x, y, q] of look.eyes == 1 ? [[0, 0, 0.23]] : [[-0.26, -0.03, 0.12], [0, 0.12, 0.13], [0.26, -0.03, 0.12]]) { add(p.head, 'ball', shine(look.glare), [x, y, ez], [q, q * 1.1, q * 0.6]); add(p.head, 'ball', '#17202b', [x, y, ez + q * 0.45], [q * 0.45, q * 0.6, q * 0.3]) }
   if (feet) for (const k of [-1, 1]) { const l = group(b, k * 0.26, 0.2); add(l, 'ball', f == 3 ? '#f2a03d' : '#4c4038', [0, -0.1, 0.08], [0.18, 0.12, 0.25]); p.legs.push(l) }
   EXTRA[look.extra](group(p.head, 0, top))
-  if (swarm) { const [c, c2] = POWER[r]; SURGE[look.surge](later(p, 0, group(b)), c, c2); GLORY[look.glory](later(p, 1, group(b)), c, c2, hy + top + 0.25) }
   p.root.traverse(o => { if (o.isMesh) o.castShadow = false }); b.children.find(o => o.isMesh).castShadow = true // just the body: cheap shadows for big crowds
   return p
 }

@@ -9,7 +9,7 @@ export const ARMOR = ['BOOTS', 'CHESTPLATE', 'GLOVES', 'HELMET'], WEAPONS = ['SW
 export const AMBER = { type: 'SWORD', color: '#ffab40', name: 'AMBER' } // from the Great Stag
 // Powers: a giant knight, a buddy who fights too, super speed.
 export const PRIZES = ['giant', 'buddy', 'zoom'], POWER = 14
-export const INTRO = 4.5, PHASE = 5.6, BUMP = 0.6, WIN = { mini: 3, boss: 8 }, GO = 0.9
+export const INTRO = 4.5, PHASE = 7.4, BUMP = 0.6, WIN = { mini: 3, boss: 8 }, GO = 0.9
 export const STOP = { foe: 1.8, gap: 2.6, chest: 1.7, door: 4.5, mini: 5.5, boss: 7.5, camp: 1.9 }
 
 const mini = (name, kind, ...atk) => ({ name, kind, atk, hits: [8] })
@@ -36,7 +36,7 @@ export function wildBoss() { // over ten thousand different ones
     look: { beast, animal, hat, wings, c, c2, rock: chance(0.4), wide: 0.8 + Math.random() * 0.55, size: 0.95 + Math.random() * 0.4, spots: rnd(3) * 3, accent: pick(COLORS)[1] } }
 }
 // kind: one of the region's two families, or now and then a stranger from anywhere. null keeps the family's colour.
-export const minion = r => ({ kind: chance(0.15) ? rnd(12) : r + 6 * rnd(2), size: 0.7 + Math.random() * 0.65, wide: 0.82 + Math.random() * 0.4, tall: 0.8 + Math.random() * 0.45, eyes: pick([1, 2, 2, 2, 3]), glare: pick(['#fff6d8', '#fff6d8', '#ffe28a', '#bfefff', '#ffc9b0']), hat: rnd(3), extra: rnd(7), surge: rnd(4), glory: rnd(4), move: rnd(6), color: chance(0.45) ? pick(COLORS)[1] : null })
+export const minion = r => ({ kind: chance(0.15) ? rnd(12) : r + 6 * rnd(2), size: 0.7 + Math.random() * 0.65, wide: 0.82 + Math.random() * 0.4, tall: 0.8 + Math.random() * 0.45, eyes: pick([1, 2, 2, 2, 3]), glare: pick(['#fff6d8', '#fff6d8', '#ffe28a', '#bfefff', '#ffc9b0']), hat: rnd(3), extra: rnd(7), move: rnd(6), color: chance(0.45) ? pick(COLORS)[1] : null })
 
 // More embers, bigger crowds. won: how many embers the knight already has (0 to 5).
 function encounters(r, l, won) {
@@ -108,7 +108,7 @@ export function newGame(save = {}) {
   function landed() {
     const b = foe(); if (!b) return next()
     if (s.hp > 0) return beat(s.beat.blast || s.charge == 2 ? 'wind' : 'ready') // the boss gets a turn after every two or three hits
-    if (s.phase + 1 < b.hits.length) { s.phase++; s.hp = s.total = b.hits[s.phase]; s.charge = 0; s.pals = s.enc[s.i].pals.length; s.beat = null; go('phase'); return emit('phase') }
+    if (s.phase + 1 < b.hits.length) { s.phase++; s.hp = s.total = b.hits[s.phase]; s.charge = 0; s.pals = 0; s.beat = null; go('phase'); return emit('phase') }
     s.beat = null; go('win'); emit('win'); pay(b.hits.length > 1 ? 50 : 20, 'boss')
   }
   function press() {

@@ -36,7 +36,7 @@ assert.equal(crowd([0, 0, 0, 0, 0])[1], 0); assert.equal(crowd([3, 3, 3, 3, 0])[
   const n = g.s.pals, hp = g.s.hp; assert.equal(n, 7); g.press(); assert.equal(g.s.pals, n - 3); assert.equal(g.s.hp, hp)
 }
 for (let r = 0; r < 6; r++) { // every region's minions stay in range, and hardly ever repeat
-  const all = Array.from({ length: 200 }, () => minion(r)); assert(all.every(m => m.kind >= 0 && m.kind < 12)); assert(new Set(all.map(m => [m.kind, m.eyes, m.hat, m.extra, m.surge, m.glory, m.color].join())).size > 150)
+  const all = Array.from({ length: 200 }, () => minion(r)); assert(all.every(m => m.kind >= 0 && m.kind < 12)); assert(new Set(all.map(m => [m.kind, m.eyes, m.hat, m.extra, m.color].join())).size > 150)
 }
 { // baddies do land hits, only for show: the knight always has life left, and it comes back
   const g = newGame(); g.start(0, 2); g.s.i = g.s.enc.length - 1; g.s.d = g.s.enc.at(-1).d - 9
