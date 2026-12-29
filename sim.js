@@ -9,18 +9,19 @@ export const ARMOR = ['BOOTS', 'CHESTPLATE', 'GLOVES', 'HELMET'], WEAPONS = ['SW
 export const AMBER = { type: 'SWORD', color: '#ffab40', name: 'AMBER' } // from the Great Stag
 // Powers: a giant knight, a buddy who fights too, super speed.
 export const PRIZES = ['giant', 'buddy', 'zoom'], POWER = 14
-export const INTRO = 4.5, PHASE = 5, WIN = { mini: 3, boss: 8 }, GO = 0.9
+export const INTRO = 4.5, PHASE = 5.6, WIN = { mini: 3, boss: 8 }, GO = 0.9
 export const STOP = { foe: 1.8, gap: 2.6, chest: 1.7, door: 4.5, mini: 5.5, boss: 7.5, camp: 1.9 }
 
 const mini = (name, kind, ...atk) => ({ name, kind, atk, hits: [8] })
-const boss = (name, kind, ...atk) => ({ name, kind, atk, hits: [10, 10, 10] })
+// Big bosses take a grander title every round.
+const boss = (names, kind, ...atk) => ({ names, name: names[0], kind, atk, hits: [10, 10, 10] })
 export const REGIONS = [
-  { name: 'GREEN HILLS', mini: mini('GRUMPY GATE KNIGHT', 'gate', 'sweep', 'charge'), boss: boss('STONE GIANT', 'giant', 'slam', 'sweep', 'orb'), gear: 'LEAF CAPE' },
-  { name: 'MOON LAKE', mini: mini('GIANT CRAB', 'crab', 'slam', 'sweep'), boss: boss('MOON WOLF', 'wolf', 'charge', 'sweep', 'orb'), gear: 'MOON HORNS' },
-  { name: 'RED WOODS', mini: mini('MUSHROOM KING', 'mushroom', 'orb', 'slam'), boss: boss('GREAT STAG', 'stag', 'slam', 'charge', 'orb'), gear: 'AMBER SWORD' },
-  { name: 'SNOW PEAKS', mini: mini('ICE TROLL', 'troll', 'slam', 'orb'), boss: boss('FROST DRAGON', 'dragon', 'sweep', 'slam', 'orb'), gear: 'FROST SHIELD' },
-  { name: 'SKY CITY', mini: mini('WINGED TWINS', 'twins', 'charge', 'sweep'), boss: boss('STAR LION', 'lion', 'charge', 'slam', 'orb'), gear: 'STAR CROWN' },
-  { name: 'THE GOLDEN TREE', boss: { ...boss('SHADOW KING', 'king', 'slam', 'sweep', 'orb'), hits: [10, 10, 14] } },
+  { name: 'GREEN HILLS', mini: mini('GRUMPY GATE KNIGHT', 'gate', 'sweep', 'charge'), boss: boss(['STONE GIANT', 'HEART OF THE MOUNTAIN', 'THE GOLDEN COLOSSUS'], 'giant', 'slam', 'sweep', 'orb'), gear: 'LEAF CAPE' },
+  { name: 'MOON LAKE', mini: mini('GIANT CRAB', 'crab', 'slam', 'sweep'), boss: boss(['MOON WOLF', 'MIDNIGHT WOLF', 'WOLF OF THE FULL MOON'], 'wolf', 'charge', 'sweep', 'orb'), gear: 'MOON HORNS' },
+  { name: 'RED WOODS', mini: mini('MUSHROOM KING', 'mushroom', 'orb', 'slam'), boss: boss(['GREAT STAG', 'STAG OF EMBERS', 'KING OF THE GOLDEN WOOD'], 'stag', 'slam', 'charge', 'orb'), gear: 'AMBER SWORD' },
+  { name: 'SNOW PEAKS', mini: mini('ICE TROLL', 'troll', 'slam', 'orb'), boss: boss(['FROST DRAGON', 'DRAGON OF THE STORM', 'THE CROWN OF WINTER'], 'dragon', 'sweep', 'slam', 'orb'), gear: 'FROST SHIELD' },
+  { name: 'SKY CITY', mini: mini('WINGED TWINS', 'twins', 'charge', 'sweep'), boss: boss(['STAR LION', 'LION OF THE SUN', 'LION OF THE NIGHT SKY'], 'lion', 'charge', 'slam', 'orb'), gear: 'STAR CROWN' },
+  { name: 'THE GOLDEN TREE', boss: { ...boss(['SHADOW KING', 'KING OF VIOLET FLAME', 'LORD OF THE GOLDEN TREE'], 'king', 'slam', 'sweep', 'orb'), hits: [10, 10, 14] } },
 ]
 export const LAST = 5
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] } return a }
