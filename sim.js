@@ -30,8 +30,9 @@ export function wildBoss() { // over ten thousand different ones
 }
 const minion = () => ({ size: 0.7 + Math.random() * 0.65, hat: rnd(7), move: rnd(6), color: chance(0.45) ? pick(COLORS)[1] : null }) // null keeps the region's colour
 
-function encounters(r, l) {
-  const bunch = () => String(1 + rnd(5)), extra = () => pick(['gap', 'chest', bunch()])
+// More embers, bigger crowds. won: how many embers the knight already has (0 to 5).
+function encounters(r, l, won) {
+  const bunch = () => String(2 + rnd(3 + won)), extra = () => pick(['gap', 'chest', bunch()])
   const bunches = r == LAST ? [bunch(), 'gap', bunch(), extra()]
     : l == 0 ? [bunch(), ...shuffle(['3', bunch(), bunch(), 'gap', 'gap', 'chest', extra(), extra()])]
     : [bunch(), ...shuffle(['gap', bunch(), 'chest', extra()])]
@@ -39,10 +40,19 @@ function encounters(r, l) {
   if (l == 0 && r != LAST) path.splice(path.length - rnd(3), 0, 'wild') // a surprise boss near the end
   path.push(...(r == LAST || l == 2 ? ['door', 'boss'] : l == 1 ? ['mini', 'camp'] : ['camp']))
   const big = t => t == 'mini' || t == 'wild'
-  let d = 0
+  // helpers standing beside a boss: wild bosses bring wild pals, the others bring minions
+  const helpers = type => type == 'wild' ? Array.from({ length: Math.min(2, Math.ceil(won / 2)) }, () => ({ wild: wildBoss().look })) : type == 'mini' ? Array.from({ length: Math.min(3, won) }, () => ({ minion: minion() })) : type == 'boss' ? Array.from({ length: Math.min(4, won + 1) }, () => ({ minion: minion() })) : []
+  let d = 0, row = 0
   return path.map((type, i) => {
-    d += type == 'boss' ? 30 : big(type) || big(path[i - 1]) ? 24 : type == 'foe' && path[i - 1] == 'foe' ? 3.6 + Math.random() * 2.4 : GAP + Math.random() * 3
-    return { type: type == 'wild' ? 'mini' : type, d, done: false, wild: type == 'wild' ? wildBoss() : null, look: type == 'foe' ? minion() : null }
+    // minions line up side by side, in wider and wider rows
+    if (type == 'foe' && path[i - 1] == 'foe' && row < 2 + won) row++; else row = 1
+    d += type == 'foe' && row > 1 ? 0.05 : type == 'boss' ? 30 : big(type) || big(path[i - 1]) ? 24 : type == 'foe' && path[i - 1] == 'foe' ? 3.6 + Math.random() * 2.4 : GAP + Math.random() * 3
+    const e = { type: type == 'wild' ? 'mini' : type, d, done: false, wild: type == 'wild' ? wildBoss() : null, pals: helpers(type), row, look: type == 'foe' ? minion() : null }
+    if (e.wild && e.pals.length) { e.wild.hits = [6 + 3 * e.pals.length]; e.wild.name += e.pals.length > 1 ? ' AND PALS' : ' AND PAL' }
+    return e
+  }).map((e, i, all) => { // where in its row each minion stands
+    let n = e.row; while (all[i + n - e.row + 1]?.type == 'foe' && all[i + n - e.row + 1].row > n) n++
+    return { ...e, x: e.type == 'foe' ? (e.row - (n + 1) / 2) * 1.5 : 0 }
   })
 }
 
@@ -69,7 +79,7 @@ export function newGame(save = {}) {
     emit('hit', { blast, foe: !!b, n: s.hits })
   }
   function start(r, l) {
-    Object.assign(s, { region: r, level: l, d: 0, i: 0, enc: encounters(r, l), beat: null, phase: 0, charge: 0, dash: 0, again: false, cd: 0 })
+    Object.assign(s, { region: r, level: l, d: 0, i: 0, enc: encounters(r, l, embers()), beat: null, phase: 0, charge: 0, dash: 0, again: false, cd: 0 })
     go('walk'); emit('level')
   }
   function next() { s.enc[s.i].done = true; s.i++; s.beat = null; go('walk') }

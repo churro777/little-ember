@@ -8,7 +8,7 @@ function play(every, quit) { // quit: reload from the save after every level
     g.step(1 / 60)
     for (const e of g.ev.splice(0)) {
       if (e.type == 'level') at = t
-      if (e.type == 'win') seen.add(g.foe().name)
+      if (e.type == 'win') seen.add(g.foe().name.replace(/ AND PALS?$/, ''))
       if (e.type == 'save') {
         levels.push(t - at)
         if (quit) { const { prog, gear } = JSON.parse(JSON.stringify(g.s)); if (g.s.region < 5) { g = newGame({ prog, gear }); break } }
@@ -26,6 +26,9 @@ play(0.12); play(0.4); play(0.4, true); play(1); play(3.1); play(7)
 const g = newGame(); g.start(0, 0); for (let i = 0; i < 60 * 300; i++) g.step(1 / 60)
 assert.equal(g.s.i, 0); assert.equal(g.s.beat.st, 'ready'); g.press(); g.step(1 / 60); assert.equal(g.s.beat.st, 'hit')
 const names = new Set(Array.from({ length: 300 }, () => { const w = wildBoss(); assert.notEqual(w.atk[0], w.atk[1]); return w.name })); assert(names.size > 60); console.log(names.size, 'different wild boss names in 300')
+for (const e of newGame({ prog: [3, 3, 3, 3, 0] }).s.prog) assert(e <= 3)
+const crowd = prog => { const g = newGame({ prog }); g.start(4, 0); const e = g.s.enc; return [Math.max(...e.map(q => q.row)), e.find(q => q.wild).pals.length] }
+assert.equal(crowd([0, 0, 0, 0, 0])[1], 0); assert.equal(crowd([3, 3, 3, 3, 0])[1], 2) // crowds grow with embers
 // Broken saves must not break the game.
 assert.deepEqual(newGame({ prog: [9, 'x', null, -4] }).s.prog, [3, 0, 0, 0, 0])
 assert.equal(REGIONS.length, 6); console.log('ok')

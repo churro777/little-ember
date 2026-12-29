@@ -47,7 +47,7 @@ const KINDS = REGIONS.slice(0, LAST).map(r => r.boss.kind)
 const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.9, wolf: 1.75, stag: 1.75, dragon: 1.85, lion: 1.8, king: 1.75 }
 const pos = new T.Vector3(), look = new T.Vector3(), camAt = new T.Vector3(), camTo = new T.Vector3(), v3 = new T.Vector3()
 function clear() {
-  for (const f of [...foes, ...friends, boss]) if (f) scene.remove(f.root)
+  for (const f of [...foes, ...friends, ...(boss?.pals || []), boss]) if (f) scene.remove(f.root)
   foes = []; friends = []; boss = null
   if (level) { scene.remove(level.group); level.dispose(); level = null } if (map) { scene.remove(map.group); map.dispose(); map = null }
 }
@@ -56,7 +56,7 @@ function loadLevel() {
   clear(); level = buildLevel(s.region, s.enc); scene.add(level.group)
   s.enc.forEach((e, i) => {
     if (e.type == 'foe') { const f = puff(s.region, e.look); f.i = i; f.look = e.look; f.root.position.set(0, 0, -e.d); scene.add(f.root); foes.push(f) }
-    if (e.type == 'mini' || e.type == 'boss') { const who = e.wild || REGIONS[s.region][e.type]; boss = creature(who.kind, who.look); boss.kind = who.kind; boss.d = e.d; boss.big = who.look?.size || SIZE[boss.kind]; boss.root.position.set(0, 0, -e.d); if (boss.dark) { boss.dark[0].color.set('#4a4668'); boss.dark[1].color.set('#2f2c49') } boss.root.scale.setScalar(boss.big); scene.add(boss.root) }
+    if (e.type == 'mini' || e.type == 'boss') { const pals = e.pals.map(q => { const f = q.wild ? creature('wild', q.wild) : puff(s.region, q.minion); f.wild = q.wild; f.size = q.wild ? q.wild.size * 0.8 : q.minion.size * 1.15; scene.add(f.root); return f }), who = e.wild || REGIONS[s.region][e.type]; boss = creature(who.kind, who.look); boss.kind = who.kind; boss.pals = pals; boss.left = pals.length; boss.d = e.d; boss.big = who.look?.size || SIZE[boss.kind]; boss.root.position.set(0, 0, -e.d); if (boss.dark) { boss.dark[0].color.set('#4a4668'); boss.dark[1].color.set('#2f2c49') } boss.root.scale.setScalar(boss.big); scene.add(boss.root) }
   })
   motes.material.color.set(MOTE[s.region]); sky.look(s.region, 0); sky.tree(game.embers() / 5, s.region == LAST)
   hero.gear(s.gear); hero.root.visible = true; bossScale = 1; snap()
@@ -123,7 +123,7 @@ function actHero(dt) {
     if (e.type == 'gap') { y = arc * 2; armR = -2.5 * arc }
     else if (b.blast) { armR = -2.9 * (1 - ease((q - 0.25) / 0.2)) - 0.4; y = arc * 0.5; twist = ease(q / 0.5) * 2 * PI }
     else {
-      if (foe && boss) side = arc * (boss.x || 0) * 0.8; fwd = foe ? arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2)) : 0; armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
+      if (foe && boss) side = arc * 0.8 * (boss.left ? boss.pals[boss.left - 1].root.position.x : boss.x || 0); else if (e.type == 'foe') side = arc * e.x; fwd = foe ? arc * (STOP[e.type] - (e.type == 'boss' ? 2.8 : 2.2)) : 0; armR = mix(-2.7, 0.4, ease((q - 0.25) / 0.25))
       if (b.move == 'leap') y = arc * (foe ? 2 : 1); else if (b.move == 'spin') { y = arc * 0.7; twist = ease(q / 0.7) * 2 * PI; armR = -1.5 } else { spin = -ease(q / 0.6) * 2 * PI; y = arc * 0.4 }
     }
   } else if (b?.st == 'wind') { // dodges all by itself
@@ -139,13 +139,30 @@ function actHero(dt) {
 }
 // Minions spot the knight, come running each in their own way, bump into them, and go flying when bonked.
 const bump = () => { const b = s.beat; return s.mode == 'beat' && b.st == 'ready' && s.enc[s.i].type == 'foe' && s.idle < 25 ? sin(PI * clamp((b.t % 2 - 0.7) / 0.5)) : 0 }
+function launch(f, i) { f.fly = 0.001; f.way = i % 2 ? 1 : -1; burst(f.root.position, 12, 2.4) }
+function flyOff(f, dt, size) { // wheee
+  const r = f.root; f.fly += dt; const q = f.fly / 0.9; r.visible = q < 1; if (!r.visible) return
+  r.position.x += f.way * 6 * dt; r.position.z -= 9 * dt; r.position.y = 0.3 + sin(PI * q) * 3; r.rotation.x -= 9 * dt; r.scale.setScalar(size * (1 - ease((q - 0.7) / 0.3) * 0.99))
+}
+// Helpers beside a boss. They get bonked away one by one as its bar goes down, and come back for each new phase.
+function actPals(dt) {
+  const b = s.beat, n = boss.pals.length; if (!n) return
+  const here = !!game.foe() && !boss.friend, landing = b?.st == 'hit' && b.t < b.dur * 0.4
+  if (!here) boss.left = boss.friend ? 0 : n; else if (s.mode == 'phase' || s.mode == 'intro') boss.left = n; else if (!landing) boss.left = max(0, Math.ceil(s.hp / s.total * (n + 1)) - 1)
+  boss.pals.forEach((f, i) => {
+    const r = f.root, big = !!f.wild, back = s.mode == 'phase' ? ease((s.t - 2.5) / 1) : 1
+    if (i < boss.left && f.fly && s.mode == 'phase') { f.fly = 0; r.rotation.x = 0 }
+    if (i >= boss.left && !f.fly) launch(f, i)
+    if (f.fly) return flyOff(f, dt, f.size)
+    r.visible = boss.root.visible; if (!r.visible) return
+    const t = clock + i * 1.3, slot = (i % 2 ? 1 : -1) * (1 + (i >> 1) * 0.55), fwd = actCreature(f, dt, f.size * max(0.001, back), here && b?.st == 'wind' ? { ...b, atk: big ? b.atk : 'charge' } : null, 4)
+    r.position.set(slot * (big ? 3.4 : boss.big > 1.6 ? 4 : 2.9) + sin(t * 1.2) * 0.5 + (boss.x || 0) * 0.4, abs(sin(t * (big ? 2.5 : 5))) * (big ? 0.15 : 0.4), -boss.d + (big ? 0.3 : 2.2) + fwd); f.face = Math.atan2(-r.position.x, 7)
+  })
+}
 function actMinion(f, dt) {
   const r = f.root, b = s.beat, mine = f.i == s.i && s.mode == 'beat', d = s.enc[f.i].d, t = clock + f.i * 0.7
-  if (!f.fly && (f.i < s.i || (mine && b.st == 'hit' && b.t > 0.2))) { f.fly = 0.001; f.way = f.i % 2 ? 1 : -1; burst(r.position, 12, 2.4) }
-  if (f.fly) { // wheee
-    f.fly += dt; const q = f.fly / 0.9; r.visible = q < 1; if (!r.visible) return
-    r.position.x += f.way * 6 * dt; r.position.z -= 9 * dt; r.position.y = 0.3 + sin(PI * q) * 3; r.rotation.x -= 9 * dt; r.scale.setScalar(f.look.size * (1 - ease((q - 0.7) / 0.3) * 0.99)); return
-  }
+  if (!f.fly && (f.i < s.i || (mine && b.st == 'hit' && b.t > 0.2))) launch(f, f.i)
+  if (f.fly) return flyOff(f, dt, f.look.size)
   if (!(r.visible = d - s.d < 38)) return // too far to matter: save the drawing time
   actCreature(f, dt, f.look.size, null, 0)
   const near = d - s.d, seen = near < 14, run = ease((14 - near) / 9)
@@ -160,7 +177,7 @@ function actMinion(f, dt) {
     if (move == 5) { x = sin(t * 3) * 0.8 * clamp(near / 6); turn = sin(t * 3) * 0.5 } // sneaky zigzag
     f.legs.forEach((l, i) => { l.rotation.x = sin(t * 12 + i * PI) * 0.7 })
   }
-  r.position.set(x, y, min(-d + run * 2.6, -s.d - 1.5 - (d - s.d > 3 ? 0.4 : 0)) + (mine ? bump() * 0.7 : 0)); r.rotation.y = turn
+  r.position.set(s.enc[f.i].x + x * 0.6, y, min(-d + run * 2.6, -s.d - 1.5 - (d - s.d > 3 ? 0.4 : 0)) + (mine ? bump() * 0.7 : 0)); r.rotation.y = turn
 }
 function actLevel(dt) {
   const b = s.beat, e = s.enc[s.i], foe = game.foe(), m = s.mode
@@ -198,6 +215,7 @@ function actLevel(dt) {
     else if (charged) { orb.position.set(hero.root.position.x, hero.root.position.y + 2.7 + sin(clock * 3) * 0.1, hero.root.position.z); orb.scale.setScalar(1.2) } // big one ready!
     else if (orb.visible) { orb.position.set((1 - q) * (boss.x + 1.5 * size), mix(from, 0.8, q) + sin(PI * q) * 1.2, mix(-boss.d + zz, -s.d + 1, q)); orb.scale.setScalar(ease(b.t / 0.8) * 1.5) }
   } else wave.visible = gust.visible = orb.visible = false
+  if (boss) actPals(dt)
   friends.forEach((f, i) => {
     if (m == 'end') { f.home.set((i - 2) * 2.7 + (i > 1 ? 0.7 : -0.7), 0, -s.d + 1.6 - abs(i - 2) * 0.9); if (i == 2) f.home.set(-2.7, 0, -s.d - 2.4) }
     const turn = b?.st == 'hit' && (s.hits - 1) % 5 == i ? sin(PI * clamp(b.t / b.dur)) : 0
