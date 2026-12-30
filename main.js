@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { newGame, minion, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP, DOWN, nips } from './sim.js'
-import { knight, armorPiece, weapon, form, grown, CHANGE, blade, moonball, creature, puff, add, mat, glow } from './models.js'
+import { knight, armorPiece, weapon, form, grown, CHANGE, blade, moonball, lavaHand, fireball, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { audio, music, sfx, sleep } from './sound.js'
 
@@ -57,6 +57,48 @@ function frost(dt) {
   spikes.forEach((k, i) => { k.l -= dt; q0.position.copy(k.p); q0.rotation.set(sin(k.a) * 0.35, k.a, cos(k.a) * 0.35); q0.scale.setScalar(k.l > 0 ? k.z * min(1, (1.6 - k.l) * 9, k.l * 2.5) : 0); q0.updateMatrix(); spikeMesh.setMatrixAt(i, q0.matrix) })
   frostMesh.visible = puffs.some(f => f.l > 0); spikeMesh.visible = spikes.some(k => k.l > 0)
   frostMesh.instanceMatrix.needsUpdate = spikeMesh.instanceMatrix.needsUpdate = true
+}
+// lava: blobs that fly, splat, creep along the ground and cool; fireballs; and a hand that reaches out of the ground
+const BLOBS = 220, lavaMesh = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial({ toneMapped: false }), BLOBS), blobs = Array.from({ length: BLOBS }, () => ({ l: 0, life: 1, r: 1, fly: 0, p: new T.Vector3(), v: new T.Vector3() })), HOT = ['#ffd84a', '#ff7a1a', '#d8330c', '#3a1712'].map(c => new T.Color(c)), tint = new T.Color()
+lavaMesh.frustumCulled = false; lavaMesh.instanceMatrix.array.fill(0); lavaMesh.setColorAt(0, HOT[0]); scene.add(lavaMesh); let nextBlob = 0, flows = []
+const fist = lavaHand(), balls = Array.from({ length: 8 }, () => { const o = fireball(); o.a = new T.Vector3(); o.b = new T.Vector3(); o.t = o.dur = 0; return o }); fist.t = 9; for (const o of [fist, ...balls]) { o.visible = false; scene.add(o) }
+function blob(x, y, z, r, life, v) { const f = blobs[nextBlob++ % BLOBS]; f.p.set(x, y, z); f.r = r; f.l = f.life = life; f.fly = v ? 1 : 0; if (v) f.v.set(...v) }
+function splash(x, z, n = 5, v = 3) { for (let i = 0; i < n; i++) { const a = i / n * 2 * PI + x; blob(x, 0.3, z, 0.1 + i % 3 * 0.05, 1.1, [sin(a) * v * 0.6, v * (0.8 + i % 3 * 0.3), cos(a) * v * 0.6]) } blob(x, 0.03, z, 0.6 + n * 0.03, 2) }
+function molten(b) { // the heart of the mountain: each old move has caught fire
+  const t = b.t, was = b.was || 0, z = -s.d - (b.lands ? 0.2 : 2.1), now = T => was < T && t >= T; b.was = t
+  if (b.atk == 'sweep') { // its fist goes into the ground here, and comes up over there
+    if (now(0.45)) { sfx.lava(); boss.lowR.localToWorld(tip.set(0, -1.2, 0.1)); splash(tip.x, tip.z, 8, 4); fist.t = t; fist.side = s.turns % 2 ? 1 : -1; fist.position.set(fist.side * 2.7, 0, z); for (let i = 0; i < 7; i++) blob(fist.position.x + sin(i * 0.9) * 0.6, 0.03, z + cos(i * 0.9) * 0.6, 0.65, 2.3) }
+    if (now(0.6)) splash(fist.position.x, z, 10, 5)
+    if (now(WIND)) { sfx.thud(); splash(0, z, 9, 3.5) }
+  }
+  if (b.atk == 'orb') balls.forEach((o, i) => { // both volcanoes go off. The first ball is for the knight, the others fall all around
+    if (!now(0.4 + i * 0.05)) return
+    if (!i) sfx.lava(); const k = i % 2 ? 1 : -1, a = i * 2.4; boss[k > 0 ? 'armL' : 'armR'].localToWorld(o.a.set(k * 0.05, 1.4, 0)); o.t = 0; o.dur = (i ? WIND - 0.12 + i * 0.07 : WIND) - t; i ? o.b.set(sin(a) * (1.9 + i * 0.25), 0.1, -s.d - 1.2 + cos(a) * (1.7 + i * 0.2)) : o.b.set(0, 0.3, z)
+    for (let j = 0; j < 3; j++) blob(o.a.x, o.a.y, o.a.z, 0.16, 1.2, [k * (j - 0.5) * 1.6, 5 + j, 1])
+  })
+  if (b.atk == 'slam' && now(WIND)) { sfx.lava(); splash(0, z, 10, 5); flows = Array.from({ length: 7 }, (_, i) => ({ x: 0, z, a: i / 7 * 2 * PI + 0.45, l: 1, d: 0 })) } // the ground cracks, and lava runs out every way
+}
+function lava(dt) {
+  if (boss?.kind == 'giant' && s.phase == 1 && s.mode == 'beat' && Math.random() < dt * 3) { const k = Math.random() < 0.5 ? 1 : -1; boss[k > 0 ? 'armL' : 'armR'].localToWorld(tip.set(k * 0.05, 1.4, 0)); blob(tip.x, tip.y, tip.z, 0.13, 1.5, [k * Math.random() * 1.5, 3 + Math.random() * 2, Math.random()]) } // always simmering
+  for (const f of flows) { f.l -= dt * 1.1; const v = 9 * max(0, f.l); f.a += sin(clock * 7 + f.a * 9) * 2.4 * dt; f.x += sin(f.a) * v * dt; f.z += cos(f.a) * v * dt; if ((f.d += v * dt) > 0.3) { f.d = 0; blob(f.x, 0.04, f.z, 0.26 + 0.42 * f.l, 1.6 + f.l) } } flows = flows.filter(f => f.l > 0)
+  for (const o of balls) {
+    if (!(o.visible = o.dur > 0)) continue
+    const q = min(1, (o.t += dt) / o.dur), wasX = o.position.x, wasY = o.position.y, wasZ = o.position.z; o.position.lerpVectors(o.a, o.b, q); o.position.y += sin(PI * q) * 3.2; o.rotation.set(o.t * 7, o.t * 5, 0); o.scale.setScalar(min(1, q * 5) * 1.15)
+    if (q > 0.05) blob(wasX, wasY, wasZ, 0.2, 0.35, [0, 1, 0])
+    if (q == 1) { o.dur = 0; splash(o.b.x, o.b.z, 5, 2.6); sfx.splat() }
+  }
+  const t = fist.t += dt; if (fist.visible = t < WIND + 1) { // shoots up, leans back with its fingers wide, then slaps down across the path
+    const rise = ease((t - 0.5) / 0.28), slap = ease((t - WIND + 0.2) / 0.2) ** 1.5, down = ease((t - WIND - 0.45) / 0.5), grab = slap * 0.75 + down * 0.5
+    fist.position.y = -4.6 * (1 - rise) - down * 1.6; fist.scale.setScalar(1.45); fist.rotation.z = fist.side * (-0.4 * ease((t - 0.65) / 0.3) * (1 - slap) + 1.3 * slap); fist.hand.rotation.y = -fist.side * 0.9; fist.hand.scale.x = fist.side
+    fist.fingers.forEach(([a, c], i) => { a.rotation.x = -0.25 * (1 - slap) + sin(clock * 9 + i) * 0.12 * (1 - slap) + grab * 0.5; c.rotation.x = 0.15 + sin(clock * 9 + i - 0.8) * 0.12 * (1 - slap) + grab * 0.7 })
+    if (t < WIND && Math.random() < dt * 25) blob(fist.position.x + (Math.random() - 0.5), 1 + Math.random() * 2, fist.position.z, 0.12, 0.8, [0, 0, 0]) // drips
+  }
+  blobs.forEach((f, i) => {
+    if ((f.l -= dt) > 0) { if (f.fly) { f.v.y -= 11 * dt; f.p.addScaledVector(f.v, dt); if (f.p.y < 0.05) { f.p.y = 0.03; f.fly = 0; f.r *= 1.5; f.l = f.life = 0.9 } }
+      const u = (1 - f.l / f.life) * 2.99, n = u | 0; lavaMesh.setColorAt(i, tint.copy(HOT[n]).lerp(HOT[n + 1], u - n)) }
+    const k = f.l > 0 ? f.r * min(1, (f.life - f.l) * 9 + 0.2, f.l * 3) : 0; q0.position.copy(f.p); q0.rotation.set(0, i, 0); q0.scale.set(k, f.fly ? k : k * 0.14, k); q0.updateMatrix(); lavaMesh.setMatrixAt(i, q0.matrix)
+  })
+  if (lavaMesh.visible = blobs.some(f => f.l > 0)) lavaMesh.instanceMatrix.needsUpdate = lavaMesh.instanceColor.needsUpdate = true
 }
 const MOTES = 220, mp = new Float32Array(MOTES * 3).map((_, i) => (Math.random() - 0.5) * (i % 3 == 1 ? 14 : 34)), moteGeo = new T.BufferGeometry(); moteGeo.setAttribute('position', new T.BufferAttribute(mp, 3))
 const motes = new T.Points(moteGeo, new T.PointsMaterial({ size: 0.13, map: halo.material.map, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false })); motes.frustumCulled = false; scene.add(motes)
@@ -206,6 +248,8 @@ function actCreature(p, dt, size, beat, far) { // beat: null while just standing
   else if (a == 'sweep') { yaw = (arm * 0.55 - strike * 0.5) * (p.waist ? 0.45 : 1); wy += arm * 0.7 - strike * 0.85; wx += strike * 0.15; eR += arm * 0.8 - strike * 0.3; eL += arm * 0.5; crouch += (arm + strike) * 0.3; // winds up from the waist; the arm comes round last
     aR = -arm * 1.6 - strike * 1.3; out += arm * 0.8 }
   if (a == 'orb') { wx += strike * 0.3 - arm * 0.28; eL = eR = 0.3 + arm * 0.9 - strike * 0.25; crouch += arm * 0.3; aL = aR = -arm * 1.5 - strike * 1.7; pitch += p.quad ? -arm * 0.2 : 0 }
+  if (p.hot == 'orb') { aL = aR = arm * 0.25 - strike * 0.5; eL = eR = 0.3 + arm * 1.3; out += arm * 0.5; wx += arm * 0.1 + sin(t * 40) * 0.035 * arm } // strains until its volcanoes blow
+  if (p.hot == 'sweep') { const on = 1 - ease((wind - WIND - 0.1) / 0.35), dig = ease((wind - 0.27) / 0.18) * on, lift = ease(wind / 0.26) * on * (1 - dig), pull = ease((wind - WIND + 0.2) / 0.2) * on; yaw = 0; aR = -lift * 2.7 - dig * 0.75; aL = dig * 0.5; eR = 0.3 + lift; eL = 0.3 + dig * 0.5; out = 0.08; wx = dig * 0.7 - lift * 0.3; wy = -dig * 0.3 + pull * 0.55 + lift * 0.3; crouch = 0.1 + dig * 0.65 } // punches the ground, and stays elbow-deep in it while the hand is out
   if (far) fwd = strike * far - arm * 1.1 // draws back, then goes all the way
   if (p.pair) p.pair.forEach((g, i) => { g.position.x = (i ? 1 : -1) * (1.5 - strike * 0.8) })
   if (a == 'charge') { pitch += arm * 0.1 - strike * 0.1; aL = aR = arm * 0.7 - strike * 1.4; if (p.waist) { const q = sin(t * 14) * 0.5 * strike; aL += q; aR -= q; wy -= q * 0.5 } wx += arm * 0.2 + strike * 0.3; eL += arm * 0.6 + strike * 0.5; eR = eL; crouch += arm * 0.4 + strike * 0.12 }
@@ -415,7 +459,8 @@ function actLevel(dt) {
     if (won) { boss.friend = 1; const q = m == 'win' ? ease((s.t - 0.4) / 1.2) : 1; size = mix(boss.big * (1 + (boss.phase || 0) * GROW), boss.big * 0.38, q)  }
     else boss.phase = s.phase
     // lunges until its front meets the knight; when the knight rolls clear it falls short
-    const rakes = boss.kind == 'dragon' && b?.st == 'wind' && b.atk == 'sweep', stays = rakes || b?.atk == 'orb'; boss.rake = rakes ? (s.turns % 2 ? 1 : -1) : 0 // a dragon breathes from where it is, from one side to the other
+    boss.hot = boss.kind == 'giant' && s.phase == 1 && foe && m == 'beat' && b?.st == 'wind' ? b.atk : '' // round two of the giant: lava moves
+    const rakes = boss.kind == 'dragon' && b?.st == 'wind' && b.atk == 'sweep', stays = rakes || b?.atk == 'orb' || boss.hot == 'sweep'; boss.rake = rakes ? (s.turns % 2 ? 1 : -1) : 0 // a dragon breathes from where it is, from one side to the other
     const far = !foe || !b ? 0 : stays ? 0.7 : max(1, STOP[e.type] - size * (boss.quad ? 2 : 1.5) - (heroSize - 1) * 0.5) * (b.lands ? 1 : 0.55)
     const go = actCreature(boss, dt, size, foe && b ? b : spec && s.t > 4.6 && s.t < 6.6 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 4.6) / 0.8) * 0.68 } : null, far), fwd = boss.fwd = mix(boss.fwd || 0, go, 1 - exp(-35 * dt)), near = far && !stays ? clamp(fwd / far) : 0
     // prowls from side to side, always watching the knight; holds still to attack
@@ -476,14 +521,15 @@ function actLevel(dt) {
       else if (lap > 0.74 && lap < 0.95) { h.rotation.x += 0.4; breathe(dt, mix(-6, 6, (lap - 0.74) / 0.21), -s.d - 3.5) } // and on the wing, coming back: a line of frost right across the path
     }
     if (b?.st == 'hit' && foe && (!b.pal || b.blast) && b.t > b.dur * 0.45 && !b.pop) { b.pop = 1; if (style) { sfx.dodge(style == 'guard'); style == 'guard' ? burst(v3.set(boss.root.position.x, 2, z + 1.5 * size), 5, 1.6) : burst(v3.set(boss.root.position.x, 0.3, z), 8, 1.6, 1.6, DUST) } else burst(v3.set(boss.x, 2.6, -boss.d + 2), b.blast ? 50 : 14, b.blast ? 5 : 3, b.blast ? 2 : 1.3) }
+    if (boss.hot) { boss.root.updateMatrixWorld(true); molten(b) }
     // what the baddie sends over
     const dist = foe ? STOP[e.type] : 6, q = b?.st == 'wind' && foe ? ease((b.t - WIND + 0.6) / 0.6) : 0, atk = b?.atk
     const shock = b?.st == 'wind' && foe && (b.lands || atk == 'slam') ? (b.t - WIND) / 0.4 : 0 // a ring of dust where it lands
     wave.visible = shock > 0 && shock < 1; if (wave.visible) { const r = 0.8 + 4 * (1 - (1 - shock) ** 2); wave.position.set(0, 0.2, -s.d - (b.lands ? 0 : 2)); wave.scale.set(r, r, 3); wave.material.opacity = 0.5 * (1 - shock) }
-    gust.visible = atk == 'sweep' && !rakes && q > 0 && q < 1; if (gust.visible) { gust.position.set(boss.x * (1 - q), 0.8, -boss.d + 1 + q * (dist - 3)); gust.material.opacity = 0.6 }
+    gust.visible = atk == 'sweep' && !rakes && !boss.hot && q > 0 && q < 1; if (gust.visible) { gust.position.set(boss.x * (1 - q), 0.8, -boss.d + 1 + q * (dist - 3)); gust.material.opacity = 0.6 }
     const blast = b?.st == 'hit' && b.blast, from = boss.quad ? 3 * size : 2.7 * size, zz = boss.quad ? 2.4 * size : 1.5 * size
     const charged = !!foe && b && b.st != 'wind' && !blast && game.full()
-    orb.visible = blast ? b.t < b.dur * 0.5 : charged || (atk == 'orb' && b.st == 'wind' && q < 1)
+    orb.visible = blast ? b.t < b.dur * 0.5 : charged || (atk == 'orb' && !boss.hot && b.st == 'wind' && q < 1)
     if (blast) { const r = ease((b.t / b.dur - 0.12) / 0.36); orb.position.set(boss.x * r, mix(3, from * 0.75, r), mix(-s.d, -boss.d + 1.5, r)); orb.scale.setScalar(1.4 + r * 2) }
     else if (charged) { orb.position.set(hero.root.position.x, hero.root.position.y + 2.7 + sin(clock * 3) * 0.1, hero.root.position.z); orb.scale.setScalar(1.2) } // big one ready!
     else if (orb.visible) { orb.position.set((1 - q) * (boss.x + 1.5 * size), mix(from, 0.8, q) + sin(PI * q) * 1.2, mix(-boss.d + zz, -s.d + (b.lands ? -0.3 : 1), q)); orb.scale.setScalar(ease(b.t / 0.8) * 1.5) }
@@ -588,7 +634,7 @@ function hud(dt) {
 }
 
 function drift(dt) {
-  frost(dt)
+  frost(dt); lava(dt)
   for (let i = 0; i < LEAVES; i++) { const f = leaves[i]; if (f.l > 0) { f.l -= dt; f.v.multiplyScalar(exp(-1.4 * dt)); f.v.y -= 1.1 * dt; f.p.addScaledVector(f.v, dt); f.p.x += sin(clock * 2 + i) * 0.4 * dt; if (f.p.y < 0.05) f.p.y = 0.05; f.r += dt * 2 } q0.position.copy(f.p); q0.rotation.set(f.r, f.r * 0.7, i); q0.scale.setScalar(f.l > 0 ? min(1, f.l) * f.z : 0); q0.updateMatrix(); leafMesh.setMatrixAt(i, q0.matrix) }
   leafMesh.instanceMatrix.needsUpdate = true
   const fall = level && (s.region == 3 ? 0.9 : s.region == 2 ? 0.6 : -0.15), c = cam.position
