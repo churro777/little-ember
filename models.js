@@ -235,17 +235,53 @@ function skin(...looks) {
   }
   return m
 }
+// The night sky, in the shape of whoever wears it: stars and mist instead of a surface, with a bright edge. own.uStar: how much of it is sky. own.uFill: below 1 it falls apart into specks
+export const cosmos = { uT: { value: 0 }, uH: { value: 900 } }
+const starry = (m, own) => {
+  const was = m.onBeforeCompile; m.customProgramCacheKey = () => 'starry'; m.onBeforeCompile = sh => {
+    was(sh); Object.assign(sh.uniforms, cosmos, own)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uStar, uFill, uT, uH; float hs(vec2 p){ return fract(sin(dot(p, vec2(12.71, 31.17))) * 4375.85); }
+      float specks(vec2 q){ vec2 id = floor(q), f = fract(q) - .5; float h = hs(id); return step(.55, h) * (1. - smoothstep(0., .1 + .12 * hs(id + 7.), length(f - .5 * vec2(hs(id + 3.) - .5, hs(id + 5.) - .5)))) * (.65 + .35 * sin(uT * 2.4 + h * 60.)); }`)
+      .replace('#include <clipping_planes_fragment>', 'if (uFill < .999 && hs(floor(gl_FragCoord.xy / 4.)) > uFill) discard;\n#include <clipping_planes_fragment>')
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>\nif (uStar > 0.) { vec2 g = gl_FragCoord.xy / uH; float mist = .5 + .5 * sin(vAt.x * .9 + vAt.y * 1.3 + sin(vAt.z * .8 + uT * .3) * 1.6), rim = pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 2.);
+      vec3 k = mix(vec3(.05, .07, .24), mix(vec3(.24, .13, .5), vec3(.08, .3, .55), .5 + .5 * sin(vAt.y * 1.1 - vAt.x)), mist * .75) + vec3(.42, .55, 1.) * rim * .75 + vec3(1., .96, .85) * (specks(g * 34.) + .7 * specks(g * 61. + 9.)); gl_FragColor.rgb = mix(gl_FragColor.rgb, k, uStar); }`)
+  }; return m
+}
+// Stars joined up with lines, connect-the-dots. sets: [joint, stars, lines]. A star: [x, y, z, size]. A line: two places, or the numbers of two stars. They come out one after another as u goes from 0 to 1.
+const dotMat = u => { const m = new T.MeshBasicMaterial({ color: '#ffedb0', toneMapped: false, fog: false }); m.customProgramCacheKey = () => 'dots'; m.onBeforeCompile = sh => { Object.assign(sh.uniforms, cosmos, { uDot: u })
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 seed; uniform float uDot, uT;').replace('#include <begin_vertex>', 'float k = smoothstep(seed.w, seed.w + .05, uDot * 1.05); vec3 transformed = mix(seed.xyz, position, k * (1. + .7 * sin(3.14 * k)) * (1. + .12 * sin(uT * 3. + seed.w * 90.) * step(.999, k)));')
+    .replace('#include <project_vertex>', '#include <project_vertex>\n{ float far = length(mvPosition.xyz); vec4 q = projectionMatrix * vec4(mvPosition.xyz * (1. - min(.4, 2.2 / far)), 1.); gl_Position.z = q.z / q.w * gl_Position.w; }') }; return m } // they shine right through the body
+function dots(sets, u) {
+  const m = dotMat(u), total = sets.reduce((n, [, a, b]) => n + a.length + b.length * 0.6, 0), oct = new T.OctahedronGeometry(1), box = new T.BoxGeometry(1, 1, 1).toNonIndexed(), o = new T.Object3D(), v = new T.Vector3(); let n = 0
+  return sets.map(([to, stars, lines]) => {
+    const pos = [], seed = [], put = (g, c, w) => { o.updateMatrix(); const q = g.attributes.position; for (let i = 0; i < q.count; i++) { v.fromBufferAttribute(q, i).applyMatrix4(o.matrix); pos.push(v.x, v.y, v.z); seed.push(c[0], c[1], c[2], w) } }
+    for (const [x, y, z, r] of stars) { const w = n++ / total * 0.95; for (const k of [[0.34, 1.7, 0.34], [1.3, 0.34, 0.34], [0.34, 0.34, 1.3], [0.62, 0.62, 0.62]]) { o.position.set(x, y, z); o.quaternion.identity(); o.scale.set(...k).multiplyScalar(r); put(oct, [x, y, z], w) } }
+    for (let [a, b] of lines) { const w = n / total * 0.95; n += 0.6; if (!a.length) a = stars[a]; if (!b.length) b = stars[b]; const p = new T.Vector3(...a), q = new T.Vector3(...b); o.position.copy(p).add(q).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(UP, v.subVectors(q, p).normalize()); o.scale.set(0.045, p.distanceTo(q), 0.045); put(box, a, w) }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('seed', new T.Float32BufferAttribute(seed, 4)); const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; mesh.userData.keep = 1; to.add(mesh); return mesh
+  })
+}
+export function yarnSun() { // the sun, wound up like a ball of yarn
+  const g = new T.Group(), core = g.core = group(g), wool = [shine('#ff8a1c', 0.85), shine('#ffd24d', 0.95), shine('#ffa62e', 0.9)]; add(core, 'ball', shine('#ffb02a', 1), [0, 0, 0], 0.97)
+  for (let i = 0; i < 9; i++) for (let j = -2; j < 3; j++) { const d = j * 0.13 + Math.sin(i * 5) * 0.2, o = new T.Mesh(new T.TorusGeometry(Math.sqrt(1 - d * d), 0.05, 4, 26), wool[i % 3]), q = new T.Vector3(Math.sin(i * 2.4) * Math.sqrt(1 - ((i - 4) / 4.6) ** 2), (i - 4) / 4.6, Math.cos(i * 2.4) * Math.sqrt(1 - ((i - 4) / 4.6) ** 2)); o.position.copy(q).multiplyScalar(d); o.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), q); core.add(o) }
+  fuse({ root: core, grow: [] }); g.rays = group(g); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; add(g.rays, 'cone', wool[1], [Math.sin(a) * 1.55, Math.cos(a) * 1.55, 0], [0.15, i % 2 ? 0.5 : 0.8, 0.15], [0, 0, -a]) } fuse({ root: g.rays, grow: [] }); g.traverse(o => { o.castShadow = false; o.receiveShadow = false })
+  g.add(g.halo = glow('#ffb84a', 5.5, 0.55)); return g
+}
+export function starPaw() { // an enormous paw made of night sky. The arm goes up and up
+  const g = new T.Group(), own = g.own = { uStar: { value: 1 }, uFill: { value: 1 } }, m = starry(skin(['#26307a', 0.2]), own); form({ skins: [m] }, 0)
+  add(g, 'pole', m, [0, 6.4, -0.3], [1, 11, 1]); add(g, 'ball', m, [0, 0.95, 0], [1.35, 0.95, 1.5]); for (const k of [-1.5, -0.5, 0.5, 1.5]) { add(g, 'ball', m, [k * 0.62, 0.6, 1.2 - Math.abs(k) * 0.18], [0.45, 0.55, 0.6]); add(g, 'cone', shine('#dfe8ff', 0.8), [k * 0.62, 0.3, 1.85 - Math.abs(k) * 0.18], [0.12, 0.6, 0.12], [2, 0, 0]) }
+  fuse({ root: g, grow: [] }); g.traverse(o => { o.castShadow = false }); return g
+}
 export function form(p, v, at, reach = 1, rim = '#ffffff') { // v: 0 round one, 1 round two, 2 round three; in between is mid-change, spreading from at
   for (const m of p.skins || []) { const { looks: L, u } = m.userData, i = Math.min(Math.floor(v), L.length - 1), f = v - Math.floor(v); u.uA.value.copy(L[i]); u.uB.value.copy(L[Math.min(i + 1, L.length - 1)]); u.uR.value = f ? f * reach : -9; if (f && at) { u.uAt.value.copy(at); u.uRim.value.set(rim) } }
   p.morph?.(v)
 }
-// How each big boss changes, for rounds two and three. at: where on the body it starts. shed: what breaks off. prop: a moon to swallow, a sword to draw. melt: runs into the ground, and grows out of it again. hunt: swallows the light, and circles in the dark. pack: breaks up into little shadows, which hatch from the moon as one. sneeze: eats something it should not have. mount: the Mushroom King takes the reins. climb: up into the clouds, and out of an avalanche. spin: whips the storm into a hurricane, and becomes it. reveal: when the new name comes up. start: when.
+// How each big boss changes, for rounds two and three. at: where on the body it starts. shed: what breaks off. prop: a moon to swallow, a sword to draw. melt: runs into the ground, and grows out of it again. hunt: swallows the light, and circles in the dark. pack: breaks up into little shadows, which hatch from the moon as one. sneeze: eats something it should not have. mount: the Mushroom King takes the reins. climb: up into the clouds, and out of an avalanche. spin: whips the storm into a hurricane, and becomes it. yarn: catches the sun, and rolls about in it. dots: pops it, falls asleep, and comes back as a constellation. reveal: when the new name comes up. start: when.
 export const CHANGE = {
   giant: [{ at: [0, 1.7, 1], rim: '#ffa030', shed: '#8f948c' }, { at: [0, 0, 0], rim: '#fff0a0', melt: 1, reveal: 6.3 }],
   wolf: [{ at: [0, 1.8, 1.2], rim: '#d8ecff', prop: 'moon', hunt: 1, reveal: 6.1 }, { at: [0, 2.5, -0.3], rim: '#ffffff', pack: 1, reveal: 6.2 }],
   stag: [{ at: [0, 3.9, 2.4], rim: '#b4ff5a', sneeze: 1, reveal: 6.25 }, { at: [0, 3.4, -0.2], rim: '#d79bff', mount: 1, reveal: 6.2 }],
   dragon: [{ at: [0, 1.8, 1], rim: '#8fe6ff', climb: 1, reveal: 5.5 }, { at: [0, 1.6, 0], rim: '#ffffff', spin: 1, reveal: 5.7 }],
-  lion: [{ at: [0, 2.7, 1.3], rim: '#ffd050' }, { at: [0, 1.7, -1.8], rim: '#ffc890' }],
+  lion: [{ at: [0, 2, 1], rim: '#ffd050', yarn: 1, reveal: 5.9 }, { at: [0, 1.7, 0], rim: '#ffc890', dots: 1, reveal: 6.2 }],
   king: [{ at: [0, 3, -0.6], rim: '#e58cff', shed: '#66629a' }, { at: [0, 2.9, 0.5], rim: '#fff0a0', prop: 'sword', start: 2 }],
 }
 export function grown(p, n, q) { // q: 0 to 1. The new parts of round n sprout one after another
@@ -574,20 +610,20 @@ const MAKE = {
     p.legs.forEach((l, i) => { let g = l.low; if (i > 1) g = l.hock = bend(g, [0, -0.53, -0.68], o => o.y < -0.7); l.foot = i > 1 ? bend(g, [0, -0.41, 0.2], o => o.y < -0.42) : bend(g, [0, -0.86, 0.2], o => o.y < -0.9) }) // wrists, hocks and ankles
     fuse(p); p.made.push(...made); return p
   },
-  lion() { // a heavy maned lion, then a horned lion of the sun, then a winged lion of the night sky. Gold all the way: only the mane drifts, like a sunset
-    const m = skin(['#d9983c'], ['#e39a34', 0.1], ['#e09a40', 0.16]), pale = skin(['#fbe6bd'], ['#fdeabf', 0.1], ['#ffedc4', 0.2]), hair = skin(['#8a3d1a'], ['#a03a16', 0.15], ['#7c2f3c', 0.2]), hair2 = skin(['#b9601f'], ['#d2621c', 0.25], ['#b04c48', 0.25])
-    const p = base(), b = p.body, fire = [shine('#ff5a14', 0.75), shine('#ff9a26', 0.8), shine('#ffd04a', 0.75)], star = shine('#ffe89a', 1), made = [], dim = g => { g.traverse(o => { o.castShadow = false }); return g }
+  lion() { // a heavy maned lion who is really a big cat, then a lion of the sun with its mane on fire, then a lion made of night sky
+    const m = skin(['#d9983c'], ['#e39a34', 0.1], ['#e09a40', 0.16]), pale = skin(['#fbe6bd'], ['#fdeabf', 0.1], ['#ffedc4', 0.2]), hair = skin(['#8a3d1a'], ['#a03a16', 0.15], ['#7c2f3c', 0.2]), hair2 = skin(['#b9601f'], ['#d2621c', 0.25], ['#b04c48', 0.25]), own = { uStar: { value: 0 }, uFill: { value: 1 } }, uDot = { value: 0 }; for (const k of [m, pale, hair, hair2]) starry(k, own)
+    const p = base(), b = p.body, fire = [shine('#ff5a14', 0.75), shine('#ff9a26', 0.8), shine('#ffd04a', 0.75)], made = [], dim = g => { g.traverse(o => { o.castShadow = false }); return g }
     const knit = g => { made.push(...fuse({ root: g, grow: [] }).made); return dim(g) } // a new part joined up by colour, so it draws fast
     p.skins = [m, pale, hair, hair2]; p.quad = true; p.sink = 0.85
     // low and heavy: huge shoulders, a long back, strong hips
-    const BULK = [[1.95, 0.45, 0.86, 0.9, 1], [1.95, -0.55, 0.66, 0.6, 1.1], [1.9, -1.3, 0.66, 0.7, 0.7]]; for (const [y, z, ...r] of BULK) add(b, 'ball', m, [0, y, z], r); add(b, 'ball', pale, [0, 1.55, -0.2], [0.5, 0.42, 1.2])
+    for (const [y, z, ...r] of [[1.95, 0.45, 0.86, 0.9, 0.9], [1.96, -0.2, 0.74, 0.7, 0.62], [1.95, -0.7, 0.67, 0.63, 0.55], [1.9, -1.3, 0.68, 0.72, 0.7]]) add(b, 'ball', m, [0, y, z], r); for (const z of [0.4, -0.2, -0.7]) add(b, 'ball', pale, [0, 1.56, z], [0.5, 0.42, 0.55])
     const paw = (g, y, z) => { add(g, 'ball', m, [0, y + 0.04, z + 0.1], [0.34, 0.24, 0.42]); for (const k of [-1, 0, 1]) { add(g, 'ball', pale, [k * 0.2, y - 0.03, z + 0.45 - Math.abs(k) * 0.07], [0.14, 0.15, 0.17]); add(g, 'cone', '#4a3322', [k * 0.2, y - 0.08, z + 0.63 - Math.abs(k) * 0.07], [0.05, 0.16, 0.05], [1.9, 0, 0]) } }
     for (const k of [-1, 1]) limb(p, k * 0.62, 1.75, 0.75, 1, m, 0.36, [[0, 0], [-0.7, -0.16], [-1.53, 0.02]], paw)
     for (const k of [-1, 1]) limb(p, k * 0.5, 1.8, -1.3, -1, m, 0.4, [[0, 0], [-0.62, 0.34], [-1.08, -0.24], [-1.58, -0.08]], paw)
     // a broad blunt face: wide nose, big cheeks, round ears, a beard
     const h = p.head = group(b, 0, 2.72, 1.55); add(h, 'ball', m, [0, 0, 0], [0.62, 0.58, 0.56]); add(h, 'ball', m, [0, 0.06, 0.45], [0.24, 0.2, 0.5], [0.25, 0, 0]); add(h, 'ball', '#3a2420', [0, 0.03, 0.96], [0.2, 0.12, 0.11])
     for (const k of [-1, 1]) { add(h, 'ball', pale, [k * 0.19, -0.18, 0.68], [0.27, 0.22, 0.3]); add(h, 'ball', m, [k * 0.44, -0.12, 0.2], [0.26, 0.32, 0.32]); add(h, 'ball', m, [k * 0.5, 0.56, -0.02], [0.24, 0.24, 0.11], [0, k * 0.3, -k * 0.3]); add(h, 'ball', pale, [k * 0.5, 0.55, 0.06], [0.15, 0.15, 0.08], [0, k * 0.3, -k * 0.3]); add(h, 'ball', m, [k * 0.28, 0.36, 0.38], [0.2, 0.08, 0.14], [0.3, 0, k * 0.15]) }
-    add(h, 'ball', pale, [0, -0.38, 0.5], [0.26, 0.16, 0.32]); for (const k of [-1, 0, 1]) tuft(h, hair, [k * 0.13, -0.45, 0.55], [k * 0.3, -1, 0.05], 0.14, 0.5 - Math.abs(k) * 0.12); eyes(h, 0.29, 0.16, 0.48, 0.14, '#fffbe0'); h.rotation.x = 0.12
+    add(h, 'ball', pale, [0, -0.38, 0.5], [0.26, 0.16, 0.32]); for (const k of [-1, 0, 1]) tuft(h, hair, [k * 0.13, -0.45, 0.55], [k * 0.3, -1, 0.05], 0.14, 0.5 - Math.abs(k) * 0.12); eyes(h, 0.29, 0.16, 0.48, 0.14, '#fffbe0'); const lids = p.lids = group(h); for (const k of [-1, 1]) { add(lids, 'ball', m, [k * 0.29, 0.16, 0.5], [0.17, 0.19, 0.15]); add(lids, 'box', '#3a2420', [k * 0.29, 0.1, 0.645], [0.2, 0.035, 0.03], [0, 0, k * 0.15]) } lids.visible = false; h.rotation.x = 0.12
     // a great heavy mane, swept back over the shoulders and hanging down the chest
     const lock = (to, fur, a, r, z, back, w, l) => { const x = Math.sin(a), c = Math.cos(a); tuft(to, fur, [x * r, c * r, z], [x, c * 0.8 - 0.25, -back], w, l, 'flame') }
     add(h, 'ball', hair, [0, 0, -0.32], [0.82, 0.82, 0.42]); add(b, 'ball', hair, [0, 2.4, 0.85], [0.92, 1, 0.75])
@@ -604,18 +640,27 @@ const MAKE = {
     const crest = blaze(b, 0, 2.5, 0.2); for (let i = 0; i < 9; i++) lock(crest, fire[i % 3], (i - 4) * 0.36, 0.55, -(i % 2) * 0.35, 1.5, 0.6, 1.7)
     const torch = blaze(p.tail, 0, 0.35, -1.45); for (let i = 0; i < 6; i++) tuft(torch, fire[i % 3], [0, 0, 0], [Math.sin(i * 1.05) * 0.5, 1, Math.cos(i * 1.05) * 0.5], 0.5, 1.35 - (i % 2) * 0.3, 'flame')
     for (const l of p.legs) { const g = blaze(l.low, 0, l.fold > 0 ? -0.6 : -0.75, l.fold > 0 ? 0 : -0.5); for (const k of [-1, 0, 1]) tuft(g, fire[k + 1], [k * 0.2, 0, -0.1], [k * 0.7, 0.8, -0.9], 0.36, 0.8, 'flame') } flames.forEach(knit)
-    // round three: stars joined by lines on its sides, wings of night, a ring of stars
-    const side = (y, z) => Math.max(...[...BULK, [1.88, -1.3, 1.02, 0.78, 0.7]].map(([Y, Z, rx, ry, rz]) => rx * Math.sqrt(Math.max(0, 1 - ((y - Y) / ry) ** 2 - ((z - Z) / rz) ** 2)))) + 0.03, SKY = [[1.75, -0.3], [2.1, -0.6], [1.95, -0.95], [2.3, -1.2], [2.05, -1.55], [1.65, -1.35], [1.95, -0.95]]
-    const sky = later(p, 1, group(b)), va = new T.Vector3(), vb = new T.Vector3(); for (const k of [-1, 1]) SKY.forEach(([y, z], i) => { va.set(k * side(y, z), y, z); add(sky, 'ball', star, va.toArray(), i % 2 ? 0.09 : 0.12); if (i) { vb.subVectors(vb, va); const l = vb.length(), o = add(sky, 'box', star, va.clone().addScaledVector(vb, 0.5).toArray(), [0.035, l, 0.035]); o.quaternion.setFromUnitVectors(UP, vb.normalize()) } vb.copy(va) }); knit(sky)
-    const twinkle = (to, x, y, z, r) => { const g = group(to, x, y, z); for (const t of [0, Math.PI / 3, -Math.PI / 3]) add(g, 'ball', star, [0, 0, 0], [r * 0.24, r, r * 0.24], [0, 0, t]); return g }
-    const brow = later(p, 1, group(h, 0, 0.5, 0.45)); twinkle(brow, 0, 0, 0, 0.24); brow.add(glow('#ffe89a', 1.4, 0.45)); knit(brow); const tip = later(p, 1, group(p.tail, 0, 0.75, -1.5)); twinkle(tip, 0, 0, 0, 0.5); tip.add(glow('#ffe89a', 2.4, 0.45)); dim(tip)
-    for (const k of [-1, 1]) { const w = dim(later(p, 1, plumes(b, k, shine('#8a4270', 0.3), shine('#f0b04a', 0.35), 1.12))); w.position.set(k * 0.5, 2.35, -0.35); p.wings.push(w) }
-    const flow = later(p, 1, group(h, 0, 0, -0.4)), dusk = [shine('#c8584a', 0.35), shine('#93406a', 0.35), shine('#6b3a80', 0.35)]; for (let i = 0; i < 15; i++) lock(flow, dusk[i % 3], i / 15 * 6.283, 0.7, 0, 1.1, 0.62, i % 2 ? 1.45 : 1.75); knit(flow)
-    circling(p, 1.05, 3.1, 7, (g, i) => { twinkle(g, 0, 0, 0, 0.26 + (i % 3) * 0.06); knit(g) })
+    // round three: a mane of blue starlight, and a few stars that circle around
+    const flow = later(p, 1, group(h, 0, 0, -0.4)), dusk = [shine('#4a63e8', 0.6), shine('#8a5cf0', 0.6), shine('#a9c4ff', 0.7)]; for (let i = 0; i < 15; i++) lock(flow, dusk[i % 3], i / 15 * 6.283, 0.7, 0, 1.1, 0.62, i % 2 ? 1.45 : 1.75); knit(flow)
+    circling(p, 1.05, 3.1, 7, (g, i) => { const r = 0.26 + (i % 3) * 0.06; for (const t of [0, Math.PI / 3, -Math.PI / 3]) add(g, 'ball', shine('#ffe89a', 1), [0, 0, 0], [r * 0.24, r, r * 0.24], [0, 0, t]); knit(g) })
     p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.6) o.castShadow = false })
-    p.morph = v => { flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }) }
-    p.hips = bend(b, [0, 1.9, -0.75], (o, w) => o.z < -0.9 || w == sky); p.neck = [bend(b, [0, 2.2, 0.65], o => o.z > 0.8 && o.y > 1.2)]; p.whip = whip(p.tail, [[0, -0.35, -0.4], [0, -0.4, -0.85], [0, -0.1, -1.25]]); p.jaw = bend(h, [0, -0.22, 0.2], o => o.y < -0.35 && o.z > 0.4)
-    fuse(p); p.made.push(...made); return p
+    // a cat bends everywhere: three joints in the back, neck, jaw, ears, tail, hocks and paws
+    const ribs = bend(b, [0, 2, -0.05], o => o.z < -0.1), loin = bend(ribs, [0, 0, -0.5], o => o.z < -0.45); p.hips = bend(loin, [0, 0, -0.45], o => o.z < -0.4); p.spine = [ribs, loin, p.hips]
+    p.neck = [bend(b, [0, 2.2, 0.65], o => o.z > 0.8 && o.y > 1.2)]; p.whip = whip(p.tail, [[0, -0.35, -0.4], [0, -0.4, -0.85], [0, -0.1, -1.25]]); p.jaw = bend(h, [0, -0.22, 0.2], o => o.y < -0.35 && o.z > 0.4)
+    p.ears = [-1, 1].map(k => bend(h, [k * 0.45, 0.4, 0], o => o.position && o.y > 0.5 && o.x * k > 0.4 && Math.abs(o.z) < 0.1)); p.legs.forEach((l, i) => { let g = l.low; if (i > 1) g = l.hock = bend(g, [0, -0.46, -0.58], o => o.y < -0.6); l.foot = i > 1 ? bend(g, [0, -0.36, 0.14], o => o.y < -0.4) : bend(g, [0, -0.7, 0.14], o => o.y < -0.74) })
+    // the dots: mane, face, back, legs and tail. Each set hangs from the joint it moves with
+    const ring = Array.from({ length: 10 }, (_, i) => [Math.sin(i * 0.628) * 1.45, Math.cos(i * 0.628) * 1.45, -0.5, i % 2 ? 0.13 : 0.19]), L = p.legs
+    p.starlit = dots([
+      [h, [...ring, [-0.5, 0.82, 0, 0.13], [0.5, 0.82, 0, 0.13], [-0.62, -0.18, 0.45, 0.1], [0.62, -0.18, 0.45, 0.1], [0, 0.05, 1.08, 0.15], [0, -0.6, 0.7, 0.12]], [...ring.map((_, i) => [i, (i + 1) % 10]), [10, 11], [10, 12], [11, 13], [12, 15], [13, 15], [10, 4 + 10], [11, 14], [14, 15]]],
+      [b, [[0, 2.75, 0.35, 0.17], [-0.8, 1.9, 0.7, 0.16], [0.8, 1.9, 0.7, 0.16]], [[0, 1], [0, 2], [1, [-0.72, 1.95, -0.05]], [2, [0.72, 1.95, -0.05]], [0, [0, 2.65, -0.05]]]],
+      [L[0], [], [[[-0.15, -0.05, 0.1], [-0.1, -0.7, -0.05]]]], [L[0].low, [[-0.1, 0, 0.12, 0.13], [0, -0.82, 0.45, 0.16]], [[0, 1]]], [L[1], [], [[[0.15, -0.05, 0.1], [0.1, -0.7, -0.05]]]], [L[1].low, [[0.1, 0, 0.12, 0.13], [0, -0.82, 0.45, 0.16]], [[0, 1]]],
+      [ribs, [[0, 0.65, -0.3, 0.12]], [[[0, 0.65, 0], 0], [0, [0, 0.6, -0.5]]]], [loin, [], [[[0, 0.6, 0], [0, 0.62, -0.45]], [[-0.7, -0.05, 0], [-0.62, -0.05, -0.6]], [[0.7, -0.05, 0], [0.62, -0.05, -0.6]]]],
+      [p.hips, [[0, 0.65, -0.35, 0.16], [-0.62, -0.05, -0.3, 0.15], [0.62, -0.05, -0.3, 0.15]], [[[0, 0.62, 0], 0], [0, 1], [0, 2], [0, [0, 0.15, -0.85]]]],
+      [L[2], [], [[[-0.12, 0, 0], [-0.1, -0.62, 0.34]]]], [L[2].low, [[-0.1, 0, 0.1, 0.12]], [[0, [0, -0.46, -0.58]]]], [L[2].hock, [[0, 0, 0, 0.11], [0, -0.5, 0.75, 0.15]], [[0, 1]]], [L[3], [], [[[0.12, 0, 0], [0.1, -0.62, 0.34]]]], [L[3].low, [[0.1, 0, 0.1, 0.12]], [[0, [0, -0.46, -0.58]]]], [L[3].hock, [[0, 0, 0, 0.11], [0, -0.5, 0.75, 0.15]], [[0, 1]]],
+      [p.tail, [[0, 0, 0, 0.12]], [[0, [0, -0.35, -0.4]]]], [p.whip[0], [[0, 0, 0, 0.1]], [[0, [0, -0.05, -0.45]]]], [p.whip[1], [[0, 0, 0, 0.1]], [[0, [0, 0.3, -0.4]]]], [p.whip[2], [[0, 0, 0, 0.1], [0, 0.9, -0.3, 0.32]], [[0, 1]]],
+    ], uDot)
+    p.own = own; p.uDot = uDot; p.fires = flames; p.morph = v => { flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(1) }); horns.visible = v < 2; own.uStar.value = v >= 2 ? 1 : 0 }
+    fuse(p); p.made.push(...made, ...p.starlit.map(o => o.geometry)); return p
   },
   king() { // a tall ragged king of shadow, then of violet flame, then a golden lord
     const m = skin(['#66629a'], ['#3d1f86', 0.25], ['#e0a52e', 0.3], ['#e8c26a', 0.15]), under = skin(['#2f2c49'], ['#c04dff', 0.6], ['#7a4318', 0.1]), trim = skin(['#b3aedb'], ['#d07aff', 0.45], ['#ffe6a0', 0.3]), cloth = skin(['#7d3357'], ['#7a1fd0', 0.45], ['#b3222e', 0.15]), eye = skin(['#ffa726', 0.95], ['#ff7af0', 0.8], ['#ffc83c', 1])
