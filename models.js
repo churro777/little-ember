@@ -239,10 +239,10 @@ export function form(p, v, at, reach = 1, rim = '#ffffff') { // v: 0 round one, 
   for (const m of p.skins || []) { const { looks: L, u } = m.userData, i = Math.min(Math.floor(v), L.length - 1), f = v - Math.floor(v); u.uA.value.copy(L[i]); u.uB.value.copy(L[Math.min(i + 1, L.length - 1)]); u.uR.value = f ? f * reach : -9; if (f && at) { u.uAt.value.copy(at); u.uRim.value.set(rim) } }
   p.morph?.(v)
 }
-// How each big boss changes, for rounds two and three. at: where on the body it starts. shed: what breaks off. prop: a moon to swallow, a sword to draw. melt: runs into the ground, and grows out of it again. hunt: swallows the light, and circles in the dark. reveal: when the new name comes up. start: when.
+// How each big boss changes, for rounds two and three. at: where on the body it starts. shed: what breaks off. prop: a moon to swallow, a sword to draw. melt: runs into the ground, and grows out of it again. hunt: swallows the light, and circles in the dark. pack: breaks up into little shadows, which hatch from the moon as one. reveal: when the new name comes up. start: when.
 export const CHANGE = {
   giant: [{ at: [0, 1.7, 1], rim: '#ffa030', shed: '#8f948c' }, { at: [0, 0, 0], rim: '#fff0a0', melt: 1, reveal: 6.3 }],
-  wolf: [{ at: [0, 1.8, 1.2], rim: '#d8ecff', prop: 'moon', hunt: 1, reveal: 6.1 }, { at: [0, 2.5, -0.3], rim: '#ffffff' }],
+  wolf: [{ at: [0, 1.8, 1.2], rim: '#d8ecff', prop: 'moon', hunt: 1, reveal: 6.1 }, { at: [0, 2.5, -0.3], rim: '#ffffff', pack: 1, reveal: 6.2 }],
   stag: [{ at: [0, 5.4, 1.5], rim: '#ffb52e' }, { at: [0, 0, 0.4], rim: '#fff0a0', shed: '#3a2622' }],
   dragon: [{ at: [0, 1.8, 1], rim: '#8fe6ff', shed: '#cdeefc' }, { at: [0, 1.6, -3.5], rim: '#ffffff', reach: 8.5 }],
   lion: [{ at: [0, 2.7, 1.3], rim: '#ffd050' }, { at: [0, 1.7, -1.8], rim: '#ffc890' }],
@@ -266,6 +266,18 @@ export function lavaPool() { // a flat puddle one step wide, and the cracks that
   const v = [], strip = (x, z, a, w, n) => { for (let i = 0; i < n; i++) { const b = a + ((i * 7 + n * 3) % 5 - 2) * 0.24, X = x + Math.sin(b) * 0.17, Z = z + Math.cos(b) * 0.17, u = w * (1 - i / n), t = w * (1 - (i + 1) / n), c = Math.cos(b), s = -Math.sin(b), A = [x - c * u, 0, z - s * u], B = [x + c * u, 0, z + s * u], C = [X - c * t, 0, Z - s * t], D = [X + c * t, 0, Z + s * t]; v.push(...A, ...C, ...B, ...B, ...C, ...D); if (i == 2 && n > 4) strip(X, Z, b + 0.9, w * 0.6, 3); if (i == 3 && n > 4) strip(X, Z, b - 0.9, w * 0.5, 2); x = X; z = Z } }
   for (let i = 0; i < 9; i++) strip(0, 0, i / 9 * 6.283 + (i % 3) * 0.15, 0.035, 5 + i % 2)
   const c = g.cracks = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(v, 3)), new T.MeshBasicMaterial({ color: '#ffe08a', side: T.DoubleSide, toneMapped: false })); c.position.y = 0.11; g.add(c); return g
+}
+export function shadowWolf() { // a little one, faces +z. The first four children are its legs: front, front, back, back
+  const g = new T.Group(), m = mat('#1c2468', 0.2), lit = shine('#6fc4ff', 0.75), pale = shine('#b8e6ff', 0.6)
+  for (const z of [0.3, -0.34]) for (const k of [-1, 1]) { const l = group(g, k * 0.15, 0.68, z); add(l, 'pole', m, [0, -0.3, 0], [0.085, 0.66, 0.095]); add(l, 'ball', lit, [0, -0.62, 0.05], [0.09, 0.07, 0.13]) }
+  add(g, 'ball', m, [0, 0.8, 0.22], [0.25, 0.32, 0.36]); add(g, 'ball', m, [0, 0.82, -0.2], [0.2, 0.23, 0.42]); add(g, 'ball', m, [0, 1.02, 0.42], [0.18, 0.25, 0.22]); add(g, 'ball', m, [0, 1.2, 0.6], [0.21, 0.19, 0.23]); bone(g, m, 0, [1.17, 0.7], [1.1, 1.05], 0.12); add(g, 'ball', '#0a1022', [0, 1.13, 1.06], [0.06, 0.05, 0.05])
+  for (const k of [-1, 1]) tuft(g, m, [k * 0.12, 1.32, 0.54], [k * 0.25, 1, -0.15], 0.09, 0.4); for (let i = 0; i < 7; i++) { const a = (i - 3) * 0.5; tuft(g, i % 2 ? lit : pale, [Math.sin(a) * 0.2, 1.02 + Math.cos(a) * 0.14, 0.3 - (i % 2) * 0.1], [Math.sin(a), Math.cos(a), -1.1], 0.2, 0.62, 'flame') } for (let i = 0; i < 3; i++) tuft(g, i ? lit : m, [0, 0.86 + i * 0.04, -0.52], [(i - 1) * 0.25, 0.7, -1], 0.2, 0.75 - i * 0.08, 'flame')
+  eyes(g, 0.1, 1.24, 0.76, 0.075, '#f4f9ff'); g.traverse(o => { o.castShadow = false }); return fuse({ root: g, grow: [] }).root
+}
+export function moonEgg() { // a moon in two halves, with a crack down the front
+  const g = new T.Group(), shell = shine('#e6eeff', 0.75), spot = shine('#b9c9ee', 0.55); g.half = [-1, 1].map(k => { const h = group(g), o = new T.Mesh(new T.SphereGeometry(1, 18, 20, k * Math.PI / 2, Math.PI), shell); h.add(o); for (const [x, y, r] of [[0.4, 0.45, 0.2], [0.62, -0.25, 0.24], [0.3, -0.55, 0.13]]) add(h, 'ball', spot, [k * x, y, Math.sqrt(1 - x * x - y * y) - 0.03], [r, r, 0.07], [-y * 0.8, k * x * 0.8, 0]); h.k = k; return h })
+  const c = g.crack = group(g), Z = [[0, 1], [0.16, 0.62], [-0.12, 0.36], [0.14, 0.06], [-0.13, -0.26], [0.1, -0.55], [0, -0.98]]; Z.slice(1).forEach(([x, y], i) => { const [X, Y] = Z[i], f = (a, b) => Math.sqrt(Math.max(0, 1.03 - a * a - b * b)), o = add(c, 'box', '#1c2468', [(x + X) / 2, (y + Y) / 2, (f(x, y) + f(X, Y)) / 2 + 0.03], [0.07, Math.hypot(x - X, y - Y, f(x, y) - f(X, Y)) + 0.06, 0.05]); o.quaternion.setFromUnitVectors(UP, new T.Vector3(x - X, y - Y, f(x, y) - f(X, Y)).normalize()) })
+  g.traverse(o => { o.castShadow = false }); return g
 }
 export const moonball = () => { const g = new T.Group(); add(g, 'ball', shine('#eef4ff', 1), [0, 0, 0], 1); g.add(glow('#cfe2ff', 5, 0.6)); return g }
 // things that circle a boss in its last round
@@ -456,7 +468,7 @@ const MAKE = {
     const full = lit(later(p, 1, group(b, 0, 4.1, -0.75))); full.scale.setScalar(0.85); add(full, 'ball', shine('#e6eeff', 0.75), [0, 0, 0], 1.4); for (const [x, y, r] of [[-0.5, 0.4, 0.3], [0.45, 0.65, 0.2], [0.55, -0.2, 0.34], [-0.25, -0.5, 0.22]]) add(full, 'ball', shine('#b9c9ee', 0.55), [x, y, Math.sqrt(1.96 - x * x - y * y) - 0.05], [r, r, 0.09], [-y * 0.7, x * 0.7, 0]); full.add(glow('#cfe2ff', 6.5, 0.45))
     for (const k of [-1, 1]) { const w = lit(later(p, 1, plumes(b, k, shine('#5f8cff', 0.5), shine('#dbe7ff', 0.5), 1.2))); w.position.set(k * 0.4, 2.6, -0.1); p.wings.push(w) }
     circling(p, 1.1, 2.9, 5, (g, i) => add(g, 'ball', shine('#eaf2ff', 0.9), [0, 0, 0], 0.13 + 0.035 * i)); p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.6) o.castShadow = false })
-    p.morph = v => { horns.visible = v > 0 && v < 2 }
+    p.full = full; p.morph = v => { horns.visible = v > 0 && v < 2 }
     p.hips = bend(b, [0, 2.3, -0.65], o => o.z < -0.75); const nk = bend(b, [0, 2.5, 0.7], o => o.z > 0.85 && o.y > 2.4); p.neck = [nk, bend(nk, [0, 0.55, 0.7], (o, w) => w == h)]; p.whip = whip(p.tail, [[0, 0.02, -0.35], [0, 0.12, -0.75], [0, 0.32, -1.12], [0, 0.62, -1.42]])
     return fuse(p)
   },
