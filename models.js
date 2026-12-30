@@ -239,12 +239,12 @@ export function form(p, v, at, reach = 1, rim = '#ffffff') { // v: 0 round one, 
   for (const m of p.skins || []) { const { looks: L, u } = m.userData, i = Math.min(Math.floor(v), L.length - 1), f = v - Math.floor(v); u.uA.value.copy(L[i]); u.uB.value.copy(L[Math.min(i + 1, L.length - 1)]); u.uR.value = f ? f * reach : -9; if (f && at) { u.uAt.value.copy(at); u.uRim.value.set(rim) } }
   p.morph?.(v)
 }
-// How each big boss changes, for rounds two and three. at: where on the body it starts. shed: what breaks off. prop: a moon to swallow, a sword to draw. melt: runs into the ground, and grows out of it again. hunt: swallows the light, and circles in the dark. pack: breaks up into little shadows, which hatch from the moon as one. sneeze: eats something it should not have. mount: the Mushroom King takes the reins. reveal: when the new name comes up. start: when.
+// How each big boss changes, for rounds two and three. at: where on the body it starts. shed: what breaks off. prop: a moon to swallow, a sword to draw. melt: runs into the ground, and grows out of it again. hunt: swallows the light, and circles in the dark. pack: breaks up into little shadows, which hatch from the moon as one. sneeze: eats something it should not have. mount: the Mushroom King takes the reins. climb: up into the clouds, and out of an avalanche. spin: whips the storm into a hurricane, and becomes it. reveal: when the new name comes up. start: when.
 export const CHANGE = {
   giant: [{ at: [0, 1.7, 1], rim: '#ffa030', shed: '#8f948c' }, { at: [0, 0, 0], rim: '#fff0a0', melt: 1, reveal: 6.3 }],
   wolf: [{ at: [0, 1.8, 1.2], rim: '#d8ecff', prop: 'moon', hunt: 1, reveal: 6.1 }, { at: [0, 2.5, -0.3], rim: '#ffffff', pack: 1, reveal: 6.2 }],
   stag: [{ at: [0, 3.9, 2.4], rim: '#b4ff5a', sneeze: 1, reveal: 6.25 }, { at: [0, 3.4, -0.2], rim: '#d79bff', mount: 1, reveal: 6.2 }],
-  dragon: [{ at: [0, 1.8, 1], rim: '#8fe6ff', shed: '#cdeefc' }, { at: [0, 1.6, -3.5], rim: '#ffffff', reach: 8.5 }],
+  dragon: [{ at: [0, 1.8, 1], rim: '#8fe6ff', climb: 1, reveal: 5.5 }, { at: [0, 1.6, 0], rim: '#ffffff', spin: 1, reveal: 5.7 }],
   lion: [{ at: [0, 2.7, 1.3], rim: '#ffd050' }, { at: [0, 1.7, -1.8], rim: '#ffc890' }],
   king: [{ at: [0, 3, -0.6], rim: '#e58cff', shed: '#66629a' }, { at: [0, 2.9, 0.5], rim: '#fff0a0', prop: 'sword', start: 2 }],
 }
@@ -529,11 +529,11 @@ const MAKE = {
     p.hips = bend(b, [0, 2.7, -0.65], o => o.z < -0.75); const nk = bend(b, [0, 2.75, 0.7], (o, w) => o.z > 0.85 || (o.y > 3.2 && o.z > 0.5)); p.neck = [nk, bend(nk, [0, 1.35, 0.75], (o, w) => w == h)]
     fuse(p); p.made.push(...made, ...k.made); return p
   },
-  dragon() { // a long-necked dragon shaggy with frost, then one with lightning in its horns, then the crown of winter
-    const m = skin(['#6d9fc6'], ['#2a4aa6', 0.12], ['#8fd2ee', 0.2]), dk = skin(['#45709a'], ['#182a6b', 0.1], ['#3f93c9', 0.2]), pale = skin(['#e2f0f8'], ['#7fd8ff', 0.55], ['#ffffff', 0.4]), web = skin(['#a5cde4'], ['#3b7fe0', 0.3], ['#dff6ff', 0.3])
+  dragon() { // a long-necked dragon shaggy with frost, then one with lightning in its horns, then a blizzard in the shape of a dragon
+    const m = skin(['#6d9fc6'], ['#2a4aa6', 0.12], ['#50648f', 0.1]), dk = skin(['#45709a'], ['#182a6b', 0.1], ['#2c3a5c', 0.1]), pale = skin(['#e2f0f8'], ['#7fd8ff', 0.55], ['#bff0ff', 0.9]), web = skin(['#a5cde4'], ['#3b7fe0', 0.3], ['#79bdf5', 0.45])
     const p = base(), b = p.body, ice = shine('#b8efff', 0.55), bolt = shine('#fff3a6', 1.2), flames = []; p.skins = [m, dk, pale, web]; p.quad = true; p.flies = 1; p.sink = 1
     // deep chest, lean belly, strong hips, pale plates underneath
-    add(b, 'ball', m, [0, 2.2, 0.55], [0.72, 0.88, 0.88]); add(b, 'ball', m, [0, 2.15, -0.4], [0.58, 0.64, 1.1]); add(b, 'ball', m, [0, 2.1, -1.25], [0.62, 0.68, 0.72]); add(b, 'ball', dk, [0, 2.62, -0.3], [0.46, 0.38, 1.4]); for (let i = 0; i < 8; i++) add(b, 'ball', pale, [0, 2.2 - Math.sin(i * 0.36) * 0.62, 1.2 - i * 0.3], [0.5 - i * 0.03, 0.22, 0.27], [0.8 - i * 0.12, 0, 0])
+    add(b, 'ball', m, [0, 2.2, 0.55], [0.72, 0.88, 0.88]); for (const [y, z, r, l] of [[2.18, 0, 0.7, 0.62], [2.15, -0.45, 0.63, 0.58], [2.13, -0.88, 0.6, 0.55]]) add(b, 'ball', m, [0, y, z], [r * 0.92, r, l]); add(b, 'ball', m, [0, 2.1, -1.25], [0.62, 0.68, 0.72]); for (const z of [0.55, 0.05, -0.45, -0.95, -1.35]) add(b, 'ball', dk, [0, 2.6 - (z < -1) * 0.1, z], [0.46, 0.36, 0.5]); for (let i = 0; i < 8; i++) add(b, 'ball', pale, [0, 2.2 - Math.sin(i * 0.36) * 0.62, 1.2 - i * 0.3], [0.5 - i * 0.03, 0.22, 0.27], [0.8 - i * 0.12, 0, 0])
     const claw = (g, y, z) => { add(g, 'ball', m, [0, y + 0.03, z + 0.12], [0.27, 0.18, 0.36]); for (const c of [-1, 0, 1]) { add(g, 'ball', m, [c * 0.17, y - 0.02, z + 0.42 - Math.abs(c) * 0.06], [0.1, 0.11, 0.18]); add(g, 'cone', ice, [c * 0.18, y - 0.04, z + 0.66 - Math.abs(c) * 0.06], [0.06, 0.26, 0.06], [1.8, 0, 0]) } tuft(g, ice, [0, y + 0.2, z - 0.1], [0, 0.3, -1], 0.07, 0.35) }
     for (const k of [-1, 1]) limb(p, k * 0.62, 2, 0.75, 1, m, 0.3, [[0, 0], [-0.8, -0.25], [-1.82, 0.02]], claw)
     for (const k of [-1, 1]) limb(p, k * 0.55, 2, -1.2, -1, m, 0.36, [[0, 0], [-0.72, 0.34], [-1.25, -0.34], [-1.82, -0.1]], claw)
@@ -561,13 +561,18 @@ const MAKE = {
     // round two: lightning leaps from horn to horn, and ice bursts out along its back
     const storm = (to, ...lines) => { const g = group(later(p, 0, group(to))); flames.push(g); for (const l of lines) chain(g, bolt, l, 0.075, 0.05); return g }
     storm(h, ...[-1, 1].flatMap(k => [[[k * 0.4, 1.05, -1.45], [k * 0.75, 1.5, -1.3], [k * 0.55, 1.75, -1.4], [k * 1.05, 2.5, -1.2]], [[k * 0.76, 0.42, -1], [k * 1.15, 0.65, -0.85], [k * 1.1, 0.9, -1], [k * 1.7, 1.25, -0.8]]])).add(glow('#fff0a0', 3.6, 0.35)); storm(p.whip[4], ...[0, 1, 2].map(i => [at, [at[0] + Math.sin(i * 2) * 0.4, at[1] + 0.5, at[2] - 0.35], [at[0] + Math.sin(i * 2) * 0.2, at[1] + 0.7, at[2] - 0.55], [at[0] + Math.sin(i * 2) * 0.8, at[1] + 1.2, at[2] - 0.9]]))
-    const spears = later(p, 0, group(b, 0, 2.7, 0)); for (let i = 0; i < 9; i++) { const k = i % 2 ? 1 : -1; tuft(spears, ice, [k * 0.22, 0, 0.55 - i * 0.22], [k * 0.6, 1, -0.55], 0.17, 1.35 - i * 0.07) } const heart = later(p, 0, group(b, 0, 2.1, 1.35)); add(heart, 'ball', shine('#d8f8ff', 0.9), [0, 0, 0], [0.26, 0.32, 0.16]); heart.add(glow('#8fe0ff', 2.2, 0.45))
-    // round three: a tall crown, and one enormous snowflake behind its head
-    later(p, 1, crown(h, 0.36, 0.4, 9, ice, 0.95)); const flake = later(p, 1, group(nape, 0, 0.8, -0.72)), white = shine('#e4f8ff', 0.6); for (let i = 0; i < 6; i++) { const g = group(flake); g.rotation.z = i / 6 * 6.283; add(g, 'box', white, [0, 1.05, 0], [0.12, 2.1, 0.1]); add(g, 'cone', white, [0, 2.25, 0], [0.13, 0.4, 0.09]); for (const [y, l] of [[0.85, 0.5], [1.35, 0.7], [1.8, 0.4]]) for (const k of [-1, 1]) add(g, 'box', white, [k * l * 0.4, y + l * 0.32, 0], [0.09, l, 0.08], [0, 0, -k * 0.9]) } flake.add(glow('#bfeaff', 5.5, 0.35))
+    const spears = [0.33, -0.33, -0.99].map((z, j) => { const g = later(p, 0, group(b, 0, 2.7, z)); for (let n = 0; n < 3; n++) { const i = j * 3 + n, k = i % 2 ? 1 : -1; tuft(g, ice, [k * 0.22, 0, 0.22 - n * 0.22], [k * 0.6, 1, -0.55], 0.17, 1.35 - i * 0.07) } return g }); const heart = later(p, 0, group(b, 0, 2.1, 1.35)); add(heart, 'ball', shine('#d8f8ff', 0.9), [0, 0, 0], [0.26, 0.32, 0.16]); heart.add(glow('#8fe0ff', 2.2, 0.45))
+    // a back that bends in three places: behind the ribs, at the loin, at the hips. Whatever sits further back comes along
+    const ribs = bend(b, [0, 2.3, 0.15], o => o.z < 0.1), loin = bend(ribs, [0, 0, -0.5], o => o.z < -0.45); p.hips = bend(loin, [0, 0, -0.5], o => o.z < -0.45); p.spine = [ribs, loin, p.hips]
+    // round three: storm clouds roll off its shoulders, neck, back and tail, and the lightning is inside it now
+    const made = [], grey = [shine('#a9bddb', 0.16), mat('#6a7da3', 0.1)], billow = (to, ...puffs) => { const g = later(p, 1, group(to)); puffs.forEach(([x, y, z, r], i) => { const o = add(g, 'crag', grey[i % 2], [x, y, z], [r, r * 0.8, r], [i, i * 2, 0]); o.castShadow = false }); made.push(...fuse({ root: g, grow: [] }).made); return g }
+    p.billows = [billow(b, ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => { const a = (i / 7 - 0.5) * 4.4; return [Math.sin(a) * 0.85, 2.35 + Math.cos(a) * 0.75, 0.55 - i % 2 * 0.3, 0.42 + i % 3 * 0.07] })), billow(ribs, [0.3, 0.55, -0.4, 0.42]), billow(loin, [-0.3, 0.5, -0.2, 0.46], [0.15, 0.5, -0.5, 0.4]), billow(p.hips, [0.45, 0.2, -0.55, 0.46], [-0.45, 0.25, -0.45, 0.44], [0, 0.45, -0.65, 0.42]),
+      ...[0, 1, 2].map(i => billow(p.neck[i], ...[0, 1, 2, 3].map(j => { const a = j * 1.6 - 2.4, r = 0.55 - i * 0.07; return [Math.sin(a) * r, 0.18 + Math.cos(a) * r * 0.5, -0.2 - i * 0.05, 0.34 - i * 0.03 + j % 2 * 0.05] }))), ...[0, 1, 2, 3, 4].map(i => billow(p.whip[i], [0.2, 0.1, -0.3, 0.44 - i * 0.03], [-0.22, 0.05, -0.5, 0.4 - i * 0.02], [0, 0.3, -0.45, 0.36])), ...[0, 2].map(i => billow(p.wings[i].hand, ...[0, 1, 2].map(j => [p.wings[i].userData.side * (0.5 + j * 0.75), -0.7 - j * 0.12, -0.05, 0.34 - j * 0.04])))]
     circling(p, 2, 3.1, 8, g => { add(g, 'cone', ice, [0, 0.4, 0], [0.16, 0.8, 0.16]); add(g, 'cone', ice, [0, -0.2, 0], [0.16, 0.4, 0.16], [Math.PI, 0, 0]) })
-    for (const g of [...flames, flake, spears]) g.traverse(o => { o.castShadow = false }); p.root.traverse(o => { if (o.isMesh && o.geometry != geos.skin && Math.max(...o.scale) < 0.55) o.castShadow = false })
-    p.morph = v => { flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }) }
-    return fuse(p)
+    for (const g of [...flames, ...spears]) g.traverse(o => { o.castShadow = false }); p.root.traverse(o => { if (o.isMesh && o.geometry != geos.skin && Math.max(...o.scale) < 0.55) o.castShadow = false })
+    p.arcs = flames; p.morph = v => { flames.forEach(g => { g.visible = v > 0; g.scale.setScalar(v > 1 ? 1.25 : 1) }) }
+    p.legs.forEach((l, i) => { let g = l.low; if (i > 1) g = l.hock = bend(g, [0, -0.53, -0.68], o => o.y < -0.7); l.foot = i > 1 ? bend(g, [0, -0.41, 0.2], o => o.y < -0.42) : bend(g, [0, -0.86, 0.2], o => o.y < -0.9) }) // wrists, hocks and ankles
+    fuse(p); p.made.push(...made); return p
   },
   lion() { // a heavy maned lion, then a horned lion of the sun, then a winged lion of the night sky. Gold all the way: only the mane drifts, like a sunset
     const m = skin(['#d9983c'], ['#e39a34', 0.1], ['#e09a40', 0.16]), pale = skin(['#fbe6bd'], ['#fdeabf', 0.1], ['#ffedc4', 0.2]), hair = skin(['#8a3d1a'], ['#a03a16', 0.15], ['#7c2f3c', 0.2]), hair2 = skin(['#b9601f'], ['#d2621c', 0.25], ['#b04c48', 0.25])
