@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { newGame, minion, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP, DOWN, nips } from './sim.js'
-import { knight, armorPiece, weapon, form, grown, CHANGE, moonball, lavaHand, lavaEye, lavaPool, fireball, shadowWolf, moonEgg, poisonShroom, yarnSun, starPaw, cosmos, vine as root, rootArm, leafBlade, kingShadow, tinyKing, umbra, puppet, geos, creature, puff, add, mat, glow } from './models.js'
+import { knight, armorPiece, weapon, form, grown, CHANGE, moonball, lavaHand, lavaEye, lavaPool, fireball, shadowWolf, moonEgg, poisonShroom, yarnSun, starPaw, cosmos, vine as root, rootArm, portcullis, leafBlade, kingShadow, tinyKing, umbra, puppet, geos, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { makeStorm } from './storm.js'
 import { audio, music, sfx, sleep } from './sound.js'
@@ -581,6 +581,33 @@ function throne(dt) { // his lights, puppets, roots and leaves
   }
   if (pyre.visible = fires.k > 0.01) { for (let i = 0; i < PYRE; i++) { const l = (clock * 1.3 + i * 0.618) % 1, a = i * 1.7 + clock * 2.5, R = fires.S * (0.9 - 0.45 * l) * (0.45 + (i * 0.377 % 1) * 0.75); q0.position.set(fires.x + sin(a) * R, l * fires.S * 4.4, fires.z + cos(a) * R); q0.rotation.set(0, a, 0); const k = fires.k * fires.S * (1.15 - l); q0.scale.set(k * 0.75, k * 1.6, k * 0.75); q0.updateMatrix(); pyre.setMatrixAt(i, q0.matrix) } pyre.instanceMatrix.needsUpdate = true }
 }
+// One trick each for the mini bosses. The Gate Knight throws his own gate up into the sky, drops it on us, and hauls it back in by its chain.
+const gate = portcullis(), blot = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#0b0a12', transparent: true, depthWrite: false })), LINKS = 24, links = new T.InstancedMesh(geos.hoop, mat('#4a5663'), LINKS), hearth = glow('#ffb84a', 1, 0), landed = new T.Vector3(), belly = new T.Vector3()
+links.frustumCulled = false; links.castShadow = true; scene.add(gate, blot, links, hearth); let portT = -1, held = false
+function tricks(dt) {
+  gate.visible = blot.visible = links.visible = false; hearth.material.opacity = 0
+  if (boss?.kind != 'gate') { portT = -1; return }
+  const p = boss, port = p.port, S = p.root.scale.x, b = s.beat, was = portT; port.position.y = p.portY ??= port.position.y; port.visible = true; p.head.rotation.x = p.headX || 0; p.body.rotation.x = 0
+  if (!game.foe() || p.friend || s.mode != 'beat') { portT = -1; return }
+  if (p.hot == 'port') { portT = b.t; held = b.lands; if (portT < WIND) landed.set(0, 0, -s.d - (held ? 0.3 : 2.1)) } else if (portT >= 0) portT += dt
+  if (portT < 0) return
+  const t = portT, hit = T => was < T && t >= T || (was > t && t >= T), H = WIND + (held ? 1.4 : 0.55), haul = ease((t - H) / 0.42), G = 2.5
+  if (t > H + 0.42) { sfx.clank(2); portT = -1; port.position.y += 0.1; return }
+  if (hit(0.02)) sfx.clank(5); if (hit(0.3)) { sfx.whoosh(); sfx.creak() } if (hit(H)) sfx.clank(6)
+  p.head.rotation.x -= 0.6 * ease((t - 0.34) / 0.14) * (1 - ease((t - 0.95) / 0.2)); p.body.rotation.x = -0.24 * sin(PI * haul) - 0.12 * ease((t - 0.3) / 0.1) * (1 - ease((t - 0.6) / 0.3)) // looks up after it; leans back to haul
+  p.root.position.y += 0.35 * sin(PI * clamp((t - 0.28) / 0.24)) + 0.3 * sin(PI * clamp((t - WIND) / 0.3))
+  if (t < 0.3) { port.position.y += 0.4 * ease(t / 0.28) + sin(t * 70) * 0.025; return } // rattles up on its chain
+  port.visible = false; p.waist.updateWorldMatrix(true, false); p.waist.localToWorld(belly.copy(port.position)); hearth.position.copy(belly); hearth.position.y += 0.6 * S; hearth.scale.setScalar(3.4 * S); hearth.material.opacity = 0.35
+  const up = clamp((t - 0.3) / 0.3), fall = clamp((t - 0.88) / (WIND - 0.88)), o = gate.position; gate.visible = links.visible = true
+  if (t < 0.88) { o.lerpVectors(belly, v3.set(landed.x, 13, landed.z), up ** 1.4); gate.rotation.set(0, up * PI, 0); gate.scale.setScalar(mix(S, G, up)) }
+  else if (t < WIND) { o.copy(landed).setY(13 * (1 - fall * fall)); gate.rotation.set(0, 0, 0.16 * (1 - fall)); gate.scale.setScalar(G) }
+  else { const w = t - WIND; o.lerpVectors(v3.copy(landed).setY(0.12), belly, haul); o.y += sin(PI * haul) * 1.3; gate.rotation.set(sin(w * 26) * 0.2 * exp(-6 * w) - 0.5 * sin(PI * haul), 0, sin(w * 21) * 0.07 * exp(-5 * w)); gate.scale.setScalar(mix(G, S, haul)) }
+  if (blot.visible = t < WIND) { blot.position.copy(landed).setY(0.11); const k = ease((t - 0.35) / 0.8); blot.scale.set(mix(0.6, 1.4 * G, k), 1, mix(0.3, 1.1, k)); blot.material.opacity = 0.6 * k; const m = marks[2]; m.visible = true; m.position.copy(landed).setY(0.12); m.scale.setScalar(mix(3.4, 1.9, k)); m.material.opacity = 0.8 * k }
+  if (hit(WIND)) { sfx.thud(); sfx.clank(3); if (!held) smash(landed); burst(v3.copy(landed).setY(0.3), 40, 6, 2, DUST) }
+  // the chain, link by link
+  q1.set(0, 1.5, 0).applyEuler(gate.rotation).multiplyScalar(gate.scale.x).add(o); belly.y += 0.9 * S; const slack = t > WIND ? 0.5 * (1 - haul) * (t > H ? 0 : 1) : 0, L = belly.distanceTo(q1) / LINKS; dir3.subVectors(q1, belly).normalize()
+  for (let i = 0; i < LINKS; i++) { const q = (i + 0.5) / LINKS; q0.position.lerpVectors(belly, q1, q); q0.position.y -= sin(PI * q) * slack; q0.quaternion.setFromUnitVectors(upY, dir3); q0.rotateY(i % 2 * PI / 2); q0.scale.set(0.11, max(0.13, L * 0.75), 0.13); q0.updateMatrix(); links.setMatrixAt(i, q0.matrix) } links.instanceMatrix.needsUpdate = true
+}
 // gold: coins pop out, hang for a moment, then fly to the knight and count up at the top of the screen
 const COINS = 60, coinMesh = new T.InstancedMesh(new T.CylinderGeometry(0.24, 0.24, 0.06, 14).rotateX(PI / 2), new T.MeshStandardMaterial({ color: '#ffc93c', emissive: '#c98a10', emissiveIntensity: 1, metalness: 0.5, roughness: 0.35 }), COINS)
 coinMesh.frustumCulled = false; scene.add(coinMesh)
@@ -950,10 +977,10 @@ function actLevel(dt) {
     if (won) { boss.friend = 1; const q = m == 'win' ? ease((s.t - 0.4) / 1.2) : 1; size = mix(boss.big * grew(boss.phase || 0), boss.big * 0.38, q)  }
     else boss.phase = s.phase
     // lunges until its front meets the knight; when the knight rolls clear it falls short
-    boss.hot = foe && m == 'beat' && b?.st == 'wind' && ((boss.kind == 'giant' && s.phase == 1) || (boss.kind == 'stag' && s.phase > 0) || (boss.kind == 'wolf' && s.phase == 2 && b.atk == 'sweep') || (boss.kind == 'dragon' && (s.phase == 1 || (s.phase == 2 && b.atk != 'sweep'))) || (boss.kind == 'lion' && (s.phase == 2 || (s.phase == 1 && (b.atk == 'slam' || (s.turns >> 1) % 2))))) ? b.atk : foe && m == 'beat' && b?.st == 'wind' && boss.kind == 'king' ? (s.phase == 1 ? 'puppet' : s.phase ? { slam: 'roots', orb: 'leaves' }[b.atk] || '' : s.turns % 2 ? '' : 'melt') : '' // new tricks: lava and poison in the giant's and the stag's round two, the pack in the wolf's round three, the dragon's storm
-    const rakes = boss.kind == 'dragon' && b?.st == 'wind' && b.atk == 'sweep' && s.phase != 1, stays = rakes || b?.atk == 'orb' || boss.hot == 'sweep' || (boss.kind == 'stag' && boss.hot == 'slam') || ((boss.kind == 'lion' || boss.kind == 'king') && !!boss.hot); boss.rake = rakes ? (s.turns % 2 ? 1 : -1) : 0 // a dragon breathes from where it is, from one side to the other
+    boss.hot = foe && m == 'beat' && b?.st == 'wind' && ((boss.kind == 'giant' && s.phase == 1) || (boss.kind == 'stag' && s.phase > 0) || (boss.kind == 'wolf' && s.phase == 2 && b.atk == 'sweep') || (boss.kind == 'dragon' && (s.phase == 1 || (s.phase == 2 && b.atk != 'sweep'))) || (boss.kind == 'lion' && (s.phase == 2 || (s.phase == 1 && (b.atk == 'slam' || (s.turns >> 1) % 2))))) ? b.atk : foe && m == 'beat' && b?.st == 'wind' && boss.kind == 'king' ? (s.phase == 1 ? 'puppet' : s.phase ? { slam: 'roots', orb: 'leaves' }[b.atk] || '' : s.turns % 2 ? '' : 'melt') : foe && m == 'beat' && b?.st == 'wind' && boss.kind == 'gate' && b.atk == 'charge' ? 'port' : '' // new tricks: lava and poison in the giant's and the stag's round two, the pack in the wolf's round three, the dragon's storm
+    const rakes = boss.kind == 'dragon' && b?.st == 'wind' && b.atk == 'sweep' && s.phase != 1, stays = rakes || b?.atk == 'orb' || boss.hot == 'sweep' || boss.hot == 'port' || (boss.kind == 'stag' && boss.hot == 'slam') || ((boss.kind == 'lion' || boss.kind == 'king') && !!boss.hot); boss.rake = rakes ? (s.turns % 2 ? 1 : -1) : 0 // a dragon breathes from where it is, from one side to the other
     const far = !foe || !b ? 0 : stays ? 0.7 : max(1, STOP[e.type] - size * (boss.quad ? 2 : 1.5) - (heroSize - 1) * 0.5) * (b.lands && !(boss.kind == 'stag' && boss.hot && s.phase == 1) ? 1 : 0.55)
-    const early = boss.hot == 'slam' && boss.kind == 'stag', pose = early ? { ...b, t: b.t < STOMP ? b.t * WIND / STOMP : b.t + WIND - STOMP } : boss.kind == 'lion' && boss.hot ? { ...b, atk: s.phase == 1 ? (b.atk == 'slam' ? 'slam' : 'orb') : { charge: 'slam', slam: 'charge', orb: 'orb' }[b.atk] } : boss.hot == 'puppet' ? { ...b, atk: 'orb' } : b // the poison stag stomps well before the beat, and leaves the rest to its mushrooms
+    const early = boss.hot == 'slam' && boss.kind == 'stag', pose = early ? { ...b, t: b.t < STOMP ? b.t * WIND / STOMP : b.t + WIND - STOMP } : boss.kind == 'lion' && boss.hot ? { ...b, atk: s.phase == 1 ? (b.atk == 'slam' ? 'slam' : 'orb') : { charge: 'slam', slam: 'charge', orb: 'orb' }[b.atk] } : boss.hot == 'puppet' ? { ...b, atk: 'orb' } : boss.hot == 'port' ? { ...b, atk: 'slam' } : b // the poison stag stomps well before the beat, and leaves the rest to its mushrooms
     const go = actCreature(boss, dt, size, foe && b ? pose : spec?.snuff ? (s.t > 0.5 && s.t < 2.4 ? { st: 'wind', atk: 'orb', t: clamp((s.t - 0.5) / 0.5) * 0.68 } : s.t > 5.2 && s.t < 6.9 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.2) / 0.6) * 0.68 } : null) : spec?.grab ? (s.t > 1.35 && s.t < 2.75 ? { st: 'hit', dodge: 1, t: 0.5 * ease((s.t - 1.35) / 0.3), dur: 1 } : s.t > 3.1 && s.t < 3.7 ? { st: 'wind', atk: 'charge', t: WIND } : s.t > 5.95 && s.t < 7.1 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.95) / 0.55) * 0.68 } : null) : spec?.yarn ? (s.t > 2.65 && s.t < 4.4 ? { st: 'wind', atk: 'charge', t: WIND } : s.t > 5.95 && s.t < 7 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.95) / 0.6) * 0.68 } : null) : spec?.dots ? (s.t > 6.3 && s.t < 7.2 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 6.3) / 0.5) * 0.68 } : null) : spec?.climb || spec?.spin ? (s.t > 5.3 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.3) / 0.7) * 0.68 } : null) : spec?.hunt ? (s.t > 3.2 && s.t < 4.95 ? { st: 'wind', atk: 'charge', t: WIND } : s.t > 5.6 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.6) / 0.7) * 0.68 } : null) : spec?.mount ? (s.t > 5.75 && s.t < 6.95 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.75) / 0.6) * 0.68 } : null) : spec?.sneeze ? (s.t > 6.15 && s.t < 7 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 6.15) / 0.6) * 0.68 } : null) : spec?.pack ? (s.t > 5.5 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.5) / 0.6) * 0.68 } : null) : spec && s.t > 4.6 && s.t < (spec.melt ? 6.3 : 6.6) ? { st: 'wind', atk: 'slam', t: clamp((s.t - 4.6) / 0.8) * 0.68 } : null, far), fwd = boss.fwd = mix(boss.fwd || 0, go, 1 - exp(-35 * dt)), near = far && !stays ? clamp(fwd / far) : 0
     // prowls from side to side, always watching the knight; holds still to attack
     const prowl = foe && m == 'beat' && !won, moving = prowl && (b.st != 'wind' || b.t > WIND + 0.5) && s.idle < 25
@@ -1163,7 +1190,7 @@ function tick(dt) {
   if (level) { actHero(slow); queasy(slow); actLevel(slow) }
   actGear(slow)
   if (map || s.mode == 'go') { wave.visible = gust.visible = orb.visible = false; halo.material.opacity = 0 } else actHint()
-  camera(dt); dark(); shadows(slow); venom(slow); sky.update(cam, clock); actCoins(dt); drift(dt); blizzard(slow); toybox(slow); throne(slow); hud(dt); song(dt)
+  camera(dt); dark(); shadows(slow); venom(slow); sky.update(cam, clock); actCoins(dt); drift(dt); blizzard(slow); toybox(slow); throne(slow); tricks(slow); hud(dt); song(dt)
   const z = map ? 0 : -s.d - 4; sun.target.position.set(0, 0, z); sun.position.set(-14, 24, z + 14)
   gl.render(scene, cam)
 }

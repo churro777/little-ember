@@ -85,6 +85,7 @@ export const sfx = {
   yawn: () => { tone(230, 420, 0.45, 0.12, 'triangle', 0, 0.2); tone(420, 130, 0.8, 0.12, 'triangle', 0.42, 0.05); hiss(500, 250, 1, 0.05, 0.2, 0.3) },
   purr: () => { for (let i = 0; i < 16; i++) tone(58, 46, 0.09, 0.22, 'sine', i * 0.1) },
   snuff: i => { hiss(1100, 250, 0.22, 0.1); tone(190 - i * 9, 90, 0.2, 0.12, 'sine') }, // a light goes out
+  clank: (n = 4) => { for (let i = 0; i < n; i++) { hiss(3200, 1400, 0.06, 0.1, i * 0.07); tone(310 - i % 2 * 60, 240, 0.09, 0.1, 'square', i * 0.07, 0, 1800) } }, // chains and iron bars
   whoosh: () => { hiss(150, 1600, 1, 0.3, 0, 0.35); tone(50, 130, 1, 0.45, 'sine', 0, 0.3) },
   slink: () => { hiss(700, 160, 0.35, 0.12, 0, 0.08); tone(160, 60, 0.35, 0.2, 'sine') },
   creak: () => { tone(52, 88, 0.9, 0.16, 'sawtooth', 0, 0.3, 420); tone(80, 58, 0.6, 0.1, 'sawtooth', 0.25, 0.2, 500) },
