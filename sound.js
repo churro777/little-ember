@@ -57,6 +57,7 @@ export const sfx = {
   },
   dodge: guard => { if (guard) { tone(520, 490, 0.35, 0.09); tone(787, 760, 0.25, 0.05, 'sine') } else hiss(300, 1100, 0.35, 0.16, 0, 0.1) }, // a soft clank, or a swish
   ice: () => chime([19, 24, 31], 0.07, 0.1),
+  breath: () => { hiss(900, 3200, 1.1, 0.16, 0, 0.25); hiss(260, 140, 1.1, 0.14, 0, 0.2) }, // a long icy rush
   aid: what => what == 'moon' ? chime([12, 19], 0.1, 0.12) : hiss(300, 1100, 0.45, 0.14, 0, 0.15),
   thud: () => { tone(85, 32, 1.2, 0.6, 'sine'); hiss(500, 90, 0.9, 0.25) },
   win: () => chime([0, 4, 7, 12, 16, 19, 24, 28], 0.22, 0.2),

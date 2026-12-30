@@ -23,24 +23,25 @@ export function glow(c, size, o = 0.8) { // soft light
   const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: c, transparent: true, opacity: o, blending: T.AdditiveBlending, depthWrite: false, fog: false })); s.scale.setScalar(size); return s
 }
 function eyes(to, x, y, z, r, c) { for (const k of [-1, 1]) { add(to, 'ball', shine(c), [k * x, y, z], [r, r * 1.15, r * 0.6]); add(to, 'ball', mat('#17202b'), [k * x, y, z + r * 0.45], [r * 0.45, r * 0.6, r * 0.3]) } }
-function wing(to, side, c, c2, s = 1) {
-  const w = group(to); w.userData.side = side
-  for (let i = 0; i < 5; i++) add(w, 'cone', i % 2 ? c2 : c, [side * (0.8 + i * 0.42) * s, (1 - i * 0.28) * s, 0], [0.28 * s, (2.5 - i * 0.22) * s, 0.09 * s], [0, 0, -side * (0.5 + i * 0.27)])
-  return w
-}
 // a leathery wing: a bony arm with skin stretched between three long fingers
 const TIPS = [[0, 0], [1.1, 1.25], [2.9, 1.1], [2.35, 0.35], [2.5, -0.35], [1.6, -0.15], [1.35, -0.85], [0.7, -0.35], [0, -0.7]]
-{ const v = []; for (let i = 1; i < TIPS.length - 1; i++) for (const [x, y] of [TIPS[0], TIPS[i], TIPS[i + 1]]) v.push(x, y, 0); geos.skin = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(v, 3)); geos.skin.computeVertexNormals() }
+for (const [k, row] of [['skin', [0, 1, 6, 7, 8]], ['hand', [1, 2, 3, 4, 5, 6]]]) { const v = [], [X, Y] = TIPS[row[0]]; for (let i = 1; i < row.length - 1; i++) for (const n of [row[0], row[i], row[i + 1]]) v.push(TIPS[n][0] - X, TIPS[n][1] - Y, 0); geos[k] = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(v, 3)); geos[k].computeVertexNormals() }
 function batWing(to, side, bone, skin, s) {
   const w = group(to); w.userData.side = side; w.userData.flap = 1; add(w, 'skin', skin, [0, 0, 0], [side * s, s, s])
-  const stick = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); add(w, 'tube', bone, [side * s * (a[0] + dx / 2), s * (a[1] + dy / 2), 0], [0.075 * s, l * s, 0.075 * s], [0, 0, -side * Math.atan2(dx, dy)]) }
-  stick(TIPS[0], TIPS[1]); for (const k of [2, 4, 6]) stick(TIPS[1], TIPS[k]); add(w, 'cone', '#ffffff', [side * s * 1.1, s * 1.42, 0], [0.07, 0.35, 0.07]); return w
+  const [X, Y] = TIPS[1], hand = w.hand = group(w, side * s * X, s * Y, 0); add(hand, 'hand', skin, [0, 0, 0], [side * s, s, s]) // it folds at the wrist
+  const stick = (to, x, y) => add(to, 'tube', bone, [side * s * x / 2, s * y / 2, 0], [0.075 * s, Math.hypot(x, y) * s, 0.075 * s], [0, 0, -side * Math.atan2(x, y)])
+  stick(w, X, Y); for (const k of [2, 4, 6]) stick(hand, TIPS[k][0] - X, TIPS[k][1] - Y); add(w, 'cone', '#ffffff', [side * s * 1.1, s * 1.42, 0], [0.07, 0.35, 0.07]); return w
 }
-// a lick of flame: a teardrop with a bend in it, standing on its fat end
 // a mushroom cap: a bell with a rim that curls under. capR: how wide it is at height y
 const CAP = [[0.9, -0.1], [1, -0.06], [0.98, 0.06], [0.88, 0.28], [0.7, 0.55], [0.45, 0.82], [0.2, 0.96], [0, 1]], capR = y => { const i = CAP.findIndex((q, n) => n > 1 && q[1] >= y), [a, b] = [CAP[i - 1], CAP[i]]; return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) }
 geos.cap = new T.LatheGeometry(CAP.map(q => new T.Vector2(...q)), 14)
+// a lick of flame: a teardrop with a bend in it, standing on its fat end
 { const g = geos.flame = new T.LatheGeometry([[0, 0], [0.38, 0.1], [0.5, 0.26], [0.36, 0.5], [0.18, 0.75], [0, 1]].map(q => new T.Vector2(...q)), 7), q = g.attributes.position; for (let i = 0; i < q.count; i++) q.setX(i, q.getX(i) + 0.3 * Math.sin(q.getY(i) * 4.2) * q.getY(i)); g.computeVertexNormals() }
+// a boulder: a ball knocked about, always in the same way
+{ const g = geos.crag = new T.IcosahedronGeometry(1, 1), q = g.attributes.position; for (let i = 0; i < q.count; i++) { const [x, y, z] = [q.getX(i), q.getY(i), q.getZ(i)], k = 0.97 + 0.13 * Math.sin(x * 9.1 + y * 5.3) * Math.cos(z * 7.7 + y * 3.1); q.setXYZ(i, x * k, y * k, z * k) } g.computeVertexNormals() }
+// a round-bellied jar with a lip, and a leaf or petal with a crease down the middle: both stand on 0 and are about 1 tall
+geos.jar = new T.LatheGeometry([[0, 0], [0.34, 0], [0.42, 0.05], [0.64, 0.34], [0.67, 0.56], [0.58, 0.82], [0.4, 0.99], [0.37, 1.08], [0.46, 1.15], [0.46, 1.23], [0.36, 1.23], [0.34, 1.1]].map(q => new T.Vector2(...q)), 14)
+{ const v = [], L = [[0, 0, 0], [0.3, 0.3, 0.08], [0.36, 0.56, 0.1], [0, 1, 0.12]], M = [[0, 0, 0], [0, 0.3, 0], [0, 0.6, 0], [0, 1, 0.12]]; for (const k of [-1, 1]) for (let i = 0; i < 3; i++) for (const [x, y, z] of [L[i], L[i + 1], M[i + 1], L[i], M[i + 1], M[i]]) v.push(k * x, y, z); geos.petal = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(v, 3)); geos.petal.computeVertexNormals() }
 // a long cape, hanging from 0 and wrapped round the back: deep folds, a hem in tatters, and a few long tears
 { const v = [], N = 16, R = 7, hem = [0.72, 0.9, 0.78, 1, 0.8, 0.94, 0.7, 1, 0.84, 1.02, 0.72, 0.96, 0.82, 1, 0.74, 0.92, 0.7], torn = { 3: 4, 6: 3, 10: 4, 13: 3 }
   const at = (i, j) => { const a = (i / N - 0.5) * 3.5, t = j / R, r = 0.62 + t * 0.62 + (i % 2 ? 0.1 : -0.06) * (0.3 + t); return [Math.sin(a) * r * 1.08, -3.3 * t * (j == R ? hem[i] : t < 0.6 ? 1 : 0.6 / t + (1 - 0.6 / t) * (0.5 + hem[i] / 2)), -Math.cos(a) * r * 0.75 - t * t * 0.45] }
@@ -51,6 +52,8 @@ geos.cap = new T.LatheGeometry(CAP.map(q => new T.Vector2(...q)), 14)
 const crown = (to, y, r, n = 7, m = gold(), h = 0.5) => { const g = group(to, 0, y, 0); add(g, 'hoop', m, [0, 0, 0], [r, r, r * 1.6], [Math.PI / 2, 0, 0]); for (let i = 0; i < n; i++) { const a = i / n * 6.283; add(g, 'cone', m, [Math.sin(a) * r, h / 2, Math.cos(a) * r], [r * 0.2, h, r * 0.2]) } return g }
 const base = () => { const root = new T.Group(), body = group(root); return { root, body, legs: [], wings: [], grow: [[], []] } }
 // grow[0] appears in phase two, grow[1] in phase three
+// gives a stiff row of parts joints: parts[i] turns with joint i, at at[i], which hangs from the joint before it
+const joints = (to, parts, at) => parts.map((list, i) => { const w = at[i - 1] || [0, 0, 0], g = to = group(to, ...at[i].map((v, k) => v - w[k])); for (const o of list) { o.position.sub(new T.Vector3(...at[i])); g.add(o) } return g })
 const later = (p, n, o) => { p.grow[n].push(o); return o }
 
 export function knight() { // a small kid in a tunic with a stick, who finds armor along the way
@@ -117,24 +120,6 @@ export function armorPiece(k) { // one piece on its own, for floating out of a c
   return g
 }
 
-function biped(o) { // about 4 tall
-  const p = base(), b = p.body, m = o.m, m2 = o.m2, S = o.shape || 'rock', w = o.wide || 1
-  for (const k of [-1, 1]) { const l = group(b, k * 0.5 * w, 1); add(l, 'pole', m2, [0, -0.45, 0], [0.32, 0.95, 0.34]); add(l, S, m, [0, -0.8, 0.14], [0.42, 0.26, 0.55]); p.legs.push(l) }
-  add(b, S, m, [0, 1.8, 0], [1.05 * w, 1.1, 0.85]); add(b, S, m2, [0, 1.65, 0.38], [0.7 * w, 0.75, 0.6])
-  for (const k of [-1, 1]) { const a = group(b, k * 1.12 * w, 2.4); add(a, S, m, [0, 0, 0], 0.48); add(a, 'pole', m2, [0, -0.62, 0], [0.27, 1, 0.27]); add(a, S, m, [0, -1.3, 0.05], [0.46, 0.5, 0.46]); p[k > 0 ? 'armL' : 'armR'] = a }
-  p.head = group(b, 0, 2.95, 0.15); add(p.head, S, m, [0, 0.25, 0], [0.66, 0.6, 0.6]); eyes(p.head, 0.26, 0.28, 0.5, 0.15, o.eye || '#ffe9a8')
-  return p
-}
-function quad(o) { // about 3 tall
-  const p = base(), b = p.body, m = o.m, m2 = o.m2; p.quad = true
-  add(b, 'ball', m, [0, 1.75, -0.1], [0.78, 0.82, 1.45]); add(b, 'ball', m2, [0, 1.8, 0.75], [0.82, 0.9, 0.75])
-  for (const z of [0.85, -1]) for (const k of [-1, 1]) { const l = group(b, k * 0.48, 1.5, z); add(l, 'pole', m, [0, -0.65, 0], [0.24, 1.35, 0.26]); add(l, 'ball', o.paw || m2, [0, -1.36, 0.1], [0.27, 0.16, 0.34]); p.legs.push(l) }
-  add(b, 'pole', m, [0, 2.35, 1.2], [0.45, 1.1, 0.45], [0.55, 0, 0])
-  p.head = group(b, 0, 2.95, 1.55); add(p.head, 'ball', m, [0, 0, 0], [0.58, 0.54, 0.6]); add(p.head, 'ball', m2, [0, -0.14, 0.6], [0.3, 0.25, 0.48]); add(p.head, 'ball', '#1d2530', [0, -0.02, 1.03], [0.12, 0.09, 0.08])
-  eyes(p.head, 0.28, 0.14, 0.46, 0.14, o.eye || '#ffe9a8')
-  if (o.ears) for (const k of [-1, 1]) add(p.head, 'cone', m, [k * 0.35, 0.6, -0.05], [0.17, 0.6, 0.12], [0, 0, -k * 0.2])
-  p.tail = group(b, 0, 2, -1.4); return p
-}
 // a bone from a to b ([y, z], across the body at x), thick where it starts
 function bone(to, m, x, a, b, r) { const dy = b[0] - a[0], dz = b[1] - a[1]; return add(to, 'pole', m, [x, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [r, Math.hypot(dy, dz) * 1.08, r * 1.15], [Math.atan2(dz, dy), 0, 0]) }
 // a leg with real joints. pts: [y, z] of shoulder, elbow, wrist, foot. main.js swings the leg; the part below the first joint folds by itself (fold: 1 when it swings back, -1 forward)
@@ -145,6 +130,9 @@ function limb(p, x, y, z, fold, m, r, pts, foot) {
 // a pointed tuft of fur, from pos towards dir
 const UP = new T.Vector3(0, 1, 0), DIR = new T.Vector3()
 function tuft(to, m, pos, dir, w, l, geo = 'cone') { DIR.set(...dir).normalize(); const o = add(to, geo, m, pos, [w, l, w]); if (geo == 'cone') o.position.addScaledVector(DIR, l / 2); o.quaternion.setFromUnitVectors(UP, DIR); return o }
+// a bent line of tapering pieces through points in space, for horns, tails, claws and roots. r to r2: how thick; end: the shape of the last piece
+const A = new T.Vector3(), B = new T.Vector3()
+function chain(to, m, pts, r, r2, end = 'cone') { const n = pts.length - 1; for (let i = 0; i < n; i++) { A.set(...pts[i]); B.set(...pts[i + 1]); DIR.subVectors(B, A); const l = DIR.length(), R = r + (r2 - r) * i / Math.max(1, n - 1), o = add(to, i == n - 1 ? end : 'pole', m, A.add(B).multiplyScalar(0.5).toArray(), [R, l * 1.12, R]); o.quaternion.setFromUnitVectors(UP, DIR.normalize()) } }
 // a wing of long soft feathers, in two rows
 function plumes(to, side, m, m2, s) {
   const w = group(to); w.userData.side = side
@@ -224,11 +212,27 @@ const MAKE = {
     for (const y of [0.5, -0.45]) { add(door, 'box', iron, [0, y, 0.12], [1.2, 0.13, 0.07]); for (const x of [-0.45, 0, 0.45]) add(door, 'ball', gold(), [x, y, 0.17], 0.06) } add(door, 'hoop', gold(), [0, 0.02, 0.17], [0.17, 0.17, 0.25])
     p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.5) o.castShadow = false }); return fuse(p)
   },
-  crab() { const p = base(), b = p.body, m = mat('#d9694f'), m2 = mat('#f0a273'); add(b, 'ball', m, [0, 1.35, 0], [1.75, 0.95, 1.2]); add(b, 'ball', m2, [0, 1.1, 0.35], [1.4, 0.65, 1])
-    for (let i = 0; i < 6; i++) { const k = i % 2 ? 1 : -1, l = group(b, k * 1.35, 1.1, (i >> 1) * 0.7 - 0.8); add(l, 'pole', m, [k * 0.45, -0.45, 0], [0.16, 1.25, 0.16], [0, 0, k * 0.7]); p.legs.push(l) }
-    for (const k of [-1, 1]) { const a = group(b, k * 1.5, 1.6, 0.6); add(a, 'pole', m, [k * 0.25, -0.35, 0.25], [0.2, 0.9, 0.2], [0.5, 0, k * 0.5]); add(a, 'ball', m, [k * 0.45, -0.75, 0.65], [0.6, 0.5, 0.72]); add(a, 'cone', m2, [k * 0.25, -0.75, 1.35], [0.24, 0.8, 0.24], [1.57, 0, 0]); add(a, 'cone', m2, [k * 0.7, -0.75, 1.35], [0.24, 0.8, 0.24], [1.57, 0, 0]); p[k > 0 ? 'armL' : 'armR'] = a }
-    p.head = group(b, 0, 2.5, 0.5); for (const k of [-1, 1]) add(p.head, 'tube', m, [k * 0.45, -0.3, 0], [0.09, 0.7, 0.09]); eyes(p.head, 0.45, 0.15, 0.1, 0.27, '#fff3c9')
-    for (let i = 0; i < 5; i++) add(b, 'cone', shine('#8fe3e0', 0.6), [(i - 2) * 0.5, 2.2, -0.3], [0.2, 0.7 - Math.abs(i - 2) * 0.12, 0.2]); return p },
+  crab() { // an old crab of the moon lake: a craggy shell full of barnacles and crystals, and one claw much too big
+    const p = base(), b = p.body, m = mat('#cf6a50'), m2 = mat('#f0b48a'), shell = mat('#a34a48'), lump = mat('#8a3c44'), bone_ = mat('#f3e3c8'), weed = mat('#4f8a72'), lit = shine('#8fe3f0', 0.6), pearl = shine('#eaf4ff', 0.8); p.sink = 0.5
+    add(b, 'ball', m, [0, 1.15, 0], [1.6, 0.56, 1.15]); add(b, 'ball', m2, [0, 1, 0.24], [1.42, 0.46, 1.08]); for (let i = -2; i < 3; i++) tuft(b, i % 2 ? m : bone_, [i * 0.13, 1.12, 1.2], [i * 0.12, -1, 0.35], 0.1, 0.42 - Math.abs(i) * 0.05)
+    // the shell, wide and low, with lumps round the rim and lake weed hanging from it
+    const c = group(b, 0, 1.4, -0.12); c.rotation.x = 0.08; add(c, 'cap', shell, [0, 0, 0], [2.1, 1.02, 1.6]); add(c, 'cone', m2, [0, -0.02, 0], [1.9, 0.3, 1.42], [Math.PI, 0, 0]); for (let i = 0; i < 18; i++) { const a = (i + 0.5) / 18 * 6.283; add(c, 'crag', i % 3 ? shell : lump, [Math.sin(a) * 2.02, 0, Math.cos(a) * 1.54], [0.27, 0.2 + (i % 2) * 0.06, 0.25], [i, i * 2, 0]) }
+    for (const [a, y, r] of [[0.5, 0.35, 0.3], [-0.6, 0.45, 0.34], [1.3, 0.4, 0.32], [-1.4, 0.32, 0.3], [2.2, 0.4, 0.34], [-2.3, 0.45, 0.32], [3, 0.3, 0.3], [0, 0.62, 0.24], [1.9, 0.72, 0.24], [-1.8, 0.75, 0.22]]) { const R = capR(y); add(c, 'crag', lump, [Math.sin(a) * R * 2.05, y, Math.cos(a) * R * 1.56], [r, r * 0.7, r], [a, a * 2, 0]) }
+    for (const [a, y, r] of [[0.25, 0.25, 0.15], [0.95, 0.55, 0.17], [-0.2, 0.42, 0.12], [-1, 0.5, 0.18], [-0.95, 0.25, 0.12], [1.65, 0.3, 0.16], [2.6, 0.6, 0.17], [-2.8, 0.55, 0.16]]) { const R = capR(y), g = group(c, Math.sin(a) * R * 2.08, y * 1.02, Math.cos(a) * R * 1.58); g.rotation.set(Math.cos(a) * 0.7, 0, -Math.sin(a) * 0.7); add(g, 'pole', bone_, [0, 0.08, 0], [r, r * 1.5, r]); add(g, 'tube', lump, [0, 0.08 + r * 0.72, 0], [r * 0.5, 0.04, r * 0.5]) }
+    for (const a of [1.05, 1.5, 1.95, 2.5, 3.1, -1.2, -1.65, -2.1, -2.7]) for (const [t, n] of [[-0.06, 0.22], [0.04, 0.34], [0.12, 0.18]]) add(c, 'ball', weed, [Math.sin(a + t) * 2, -0.02 - n * 0.7, Math.cos(a + t) * 1.52], [0.08, n, 0.05], [0, a, 0])
+    // crystals on top, holding a pearl like a little moon
+    for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; tuft(c, lit, [Math.sin(a) * 0.36, 0.88, Math.cos(a) * 0.32], [Math.sin(a) * 0.75, 1, Math.cos(a) * 0.75], 0.16, i % 2 ? 0.6 : 0.95) } add(c, 'ball', pearl, [0, 1.28, 0], 0.34); const g = glow('#bfeaff', 2, 0.35); g.position.y = 1.3; c.add(g); for (const [x, z] of [[1.1, 0.3], [-1.15, -0.1], [0.75, -0.75]]) for (let i = 0; i < 3; i++) tuft(c, lit, [x + Math.sin(i * 2) * 0.1, 0.62, z + Math.cos(i * 2) * 0.1], [x * 0.5 + Math.sin(i * 2) * 0.5, 1, z * 0.5 + Math.cos(i * 2) * 0.5], 0.1, 0.52 - i * 0.08)
+    // eight bent legs
+    for (let i = 0; i < 8; i++) { const k = i % 2 ? 1 : -1, z = (i >> 1) * 0.42 - 0.95, l = group(b, k * 1.15, 1.1, z), s = z * 0.45; chain(l, m, [[0, 0, 0], [k * 0.95, 0.28, s], [k * 1.42, -0.42, s * 1.5], [k * 1.62, -1.1, s * 1.8]], 0.19, 0.11); add(l, 'ball', m2, [k * 0.95, 0.28, s], 0.17); p.legs.push(l) }
+    // claws: a small one for snipping, a huge one for thumping
+    for (const k of [-1, 1]) {
+      const a = group(b, k * 1.2, 1.15, 0.8); add(a, 'ball', m, [0, 0, 0], 0.27); chain(a, m, [[0, 0, 0], [k * 0.62, 0.02, 0.32]], 0.22, 0.22, 'pole'); const w = group(a, k * 0.62, 0, 0.35); w.scale.setScalar(k > 0 ? 1.25 : 0.82); w.rotation.y = -k * 0.45; add(w, 'ball', m, [0, -0.05, 0.42], [0.46, 0.4, 0.6]); add(w, 'crag', shell, [k * 0.08, 0.2, 0.36], [0.4, 0.22, 0.5]); for (let i = 0; i < 3; i++) tuft(w, bone_, [k * (0.3 - i * 0.06), 0.24, 0.1 + i * 0.24], [k * 0.5, 1, 0], 0.08, 0.22)
+      chain(w, m, [[k * 0.2, 0, 0.8], [k * 0.36, 0, 1.25], [k * 0.12, -0.02, 1.68]], 0.24, 0.17); chain(w, m2, [[-k * 0.2, -0.05, 0.8], [-k * 0.28, -0.05, 1.12], [-k * 0.1, -0.05, 1.45]], 0.17, 0.12); for (let i = 0; i < 3; i++) add(w, 'cone', bone_, [k * (0.16 + (i == 1 ? 0.02 : -0.02)), 0, 1 + i * 0.17], [0.05, 0.16, 0.05], [0, 0, k * 1.57]); p[k > 0 ? 'armL' : 'armR'] = a
+    }
+    // eyes on stalks, peeping out from under the shell
+    const h = p.head = group(b, 0, 1.95, 1.62); for (const k of [-1, 1]) { chain(h, m, [[k * 0.28, -0.75, -0.55], [k * 0.36, -0.42, -0.12], [k * 0.36, 0, 0]], 0.1, 0.09, 'pole'); add(h, 'ball', shell, [k * 0.36, 0.1, -0.06], [0.28, 0.28, 0.22]); add(h, 'ball', shell, [k * 0.36, 0.32, 0.08], [0.27, 0.07, 0.17], [0.2, 0, k * 0.35]) } eyes(h, 0.36, 0.06, 0.07, 0.22, '#fff3c9')
+    p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.45) o.castShadow = false }); return fuse(p)
+  },
   mushroom() { // an old forest king: one huge drooping cap on a squat stalk, roots for feet, long thin arms
     const p = base(), b = p.body, m = mat('#f2d9a6', 0.16), m2 = mat('#d3ae74', 0.12), red = mat('#c23f34'), spot = mat('#fff1d6'), gill = mat('#f3c98c', 0.3), root = mat('#ad8653', 0.08), wood = mat('#6b4a30'), moss = mat('#7f9a4a'), lit = shine('#ffb648', 0.8)
     // a fat stalk with a ragged frill round its neck, on spreading roots
@@ -254,7 +258,28 @@ const MAKE = {
     const w = p.pole = group(p.armR, -1, -0.92, 0.8); add(w, 'tube', wood, [0, -0.1, 0], [0.085, 1.7, 0.085], [0, 0, 0.06]); add(w, 'tube', wood, [-0.12, 1.2, 0], [0.075, 1.1, 0.075], [0, 0, 0.13]); add(w, 'cap', lit, [-0.2, 1.72, 0], [0.42, 0.42, 0.42]); add(w, 'cone', gill, [-0.2, 1.7, 0], [0.34, 0.16, 0.34], [Math.PI, 0, 0]); const g = glow('#ffc46a', 1.7, 0.45); g.position.set(-0.2, 1.8, 0); w.add(g); tuft(w, wood, [-0.06, 0.9, 0], [1, 0.8, 0], 0.06, 0.4)
     p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.5) o.castShadow = false }); return fuse(p)
   },
-  troll() { const ice = mat('#a9dcf2', 0.12), p = biped({ m: mat('#dcebf4'), m2: mat('#7fa9c9'), shape: 'rock', wide: 1.15, eye: '#c9f6ff' }); for (const k of [-1, 1]) { add(p.head, 'cone', ice, [k * 0.5, 0.8, 0], [0.17, 0.8, 0.17], [0, 0, -k * 0.6]); add(p.head, 'cone', '#ffffff', [k * 0.2, -0.1, 0.6], [0.07, 0.25, 0.07]) } for (let i = 0; i < 5; i++) add(p.body, 'cone', ice, [(i - 2) * 0.4, 2.9, -0.45], [0.2, 0.9, 0.2], [-0.4, 0, -(i - 2) * 0.2]); add(group(p.armR, 0, -1.4, 0.3), 'rock', ice, [0, 0, 0.7], [0.5, 0.5, 1.1]); return p },
+  troll() { // a shaggy troll of the snow, hunched over long arms, with a little cave of ice where its belly should be
+    const p = base(), b = p.body, fur = mat('#eef4f8', 0.05), fur2 = mat('#bccfdf'), hide = mat('#7f98b0'), hide2 = mat('#627a94'), ice = mat('#a9dcf2', 0.18), lit = shine('#8fdcff', 0.75), wood = mat('#6b5444'), white = mat('#ffffff'); p.sink = 0.55
+    const shag = (to, x, y, z, rx, rz, n, l, w = 0.2, skip = 0, flare = 0.45) => { for (let i = 0; i < n; i++) { const a = skip + (i + 0.5) / n * (6.283 - 2 * skip), s = Math.sin(a), c = Math.cos(a); tuft(to, i % 3 ? fur : fur2, [x + s * rx, y, z + c * rz], [s * flare, -1, c * flare], w, l * (0.82 + (i * 7 % 5) * 0.09)) } } // a ring of hanging fur. skip: leaves a gap in front
+    // a great hump of a back over a round belly, layer on layer of fur
+    add(b, 'ball', fur2, [0, 1.75, -0.05], [0.95, 0.9, 0.76]); add(b, 'ball', fur, [0, 2.5, -0.22], [1.12, 0.78, 0.82])
+    shag(b, 0, 1.4, -0.05, 0.8, 0.62, 15, 0.7); shag(b, 0, 1.95, -0.08, 0.92, 0.72, 15, 0.8, 0.22, 0.62); shag(b, 0, 2.45, -0.15, 1.04, 0.8, 17, 0.85, 0.24, 0.45); shag(b, 0, 2.88, -0.22, 0.86, 0.62, 14, 0.85, 0.25, 0.3, 0.8); shag(b, 0, 3.16, -0.25, 0.42, 0.32, 9, 0.75, 0.24, 0, 1.3)
+    // the cave
+    add(b, 'ball', '#22384f', [0, 1.72, 0.55], [0.46, 0.5, 0.24]); for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283, s = Math.sin(a), c = Math.cos(a); tuft(b, i % 2 ? ice : fur, [s * 0.5, 1.72 + c * 0.53, 0.66], [-s * 0.55, -c * 0.55, 0.45], 0.12, 0.34) } for (const [x, y, l, r] of [[0, 1.4, 0.62, 0], [-0.19, 1.42, 0.42, -0.3], [0.2, 1.42, 0.46, 0.35], [-0.08, 1.4, 0.35, 0.15]]) tuft(b, lit, [x, y, 0.74], [r, 1, 0.1], 0.1, l); const g = glow('#8fdcff', 1.9, 0.4); g.position.set(0, 1.72, 0.85); b.add(g)
+    for (const k of [-1, 1]) {
+      const l = group(b, k * 0.5, 1.05); add(l, 'ball', fur2, [0, -0.25, 0], [0.42, 0.5, 0.42]); shag(l, 0, -0.18, 0, 0.32, 0.32, 9, 0.62, 0.18); add(l, 'pole', hide, [0, -0.7, 0], [0.24, 0.4, 0.26]); add(l, 'ball', hide, [0, -0.92, 0.16], [0.36, 0.17, 0.48]); for (const t of [-1, 0, 1]) { add(l, 'ball', hide, [t * 0.21, -0.94, 0.58 - Math.abs(t) * 0.07], [0.13, 0.12, 0.15]); add(l, 'cone', ice, [t * 0.21, -0.95, 0.74 - Math.abs(t) * 0.07], [0.06, 0.16, 0.06], [1.6, 0, 0]) } p.legs.push(l)
+      const a = group(b, k * 1.08, 2.62, 0.08); add(a, 'ball', fur, [0, -0.02, 0], [0.5, 0.5, 0.48]); add(a, 'pole', fur2, [k * 0.08, -0.6, 0], [0.33, 0.95, 0.33]); add(a, 'pole', hide, [k * 0.1, -1.35, 0.08], [0.24, 0.8, 0.26], [-0.12, 0, 0]); shag(a, 0, 0.1, 0, 0.36, 0.36, 10, 0.72, 0.2); shag(a, k * 0.06, -0.45, 0, 0.3, 0.3, 9, 0.66, 0.18); shag(a, k * 0.1, -0.95, 0.04, 0.26, 0.26, 8, 0.6, 0.16)
+      add(a, 'ball', hide, [k * 0.1, -1.8, 0.16], [0.32, 0.28, 0.32]); for (let i = -1; i < 2; i++) { add(a, 'ball', hide, [k * 0.1 + i * 0.18, -1.94, 0.42], [0.1, 0.13, 0.14]); add(a, 'cone', ice, [k * 0.1 + i * 0.18, -2.02, 0.54], [0.05, 0.16, 0.05], [2.2, 0, 0]) } p[k > 0 ? 'armL' : 'armR'] = a
+    }
+    // a heavy face poking out of the shag: huge nose, tusks, horns of ice
+    const h = p.head = group(b, 0, 2.78, 0.66); add(h, 'ball', hide, [0, 0.02, 0], [0.46, 0.44, 0.42]); add(h, 'ball', hide, [0, -0.24, 0.16], [0.38, 0.22, 0.34]); add(h, 'ball', hide2, [0, 0, 0.5], [0.17, 0.2, 0.2]); for (const k of [-1, 1]) { add(h, 'ball', hide2, [k * 0.13, -0.06, 0.48], [0.09, 0.09, 0.1]); add(h, 'ball', hide2, [k * 0.2, 0.27, 0.34], [0.23, 0.08, 0.14], [0.1, 0, k * 0.28]) } eyes(h, 0.22, 0.12, 0.36, 0.12, '#c9f6ff'); add(h, 'box', '#33475c', [0, -0.27, 0.48], [0.4, 0.045, 0.06])
+    for (const k of [-1, 1]) { tuft(h, white, [k * 0.19, -0.3, 0.46], [k * 0.2, 1, 0.15], 0.06, 0.3); chain(h, ice, [[k * 0.3, 0.3, -0.05], [k * 0.72, 0.42, 0], [k * 0.95, 0.75, 0.1], [k * 0.86, 1.12, 0.22]], 0.16, 0.09); add(h, 'ball', hide, [k * 0.52, 0.02, -0.02], [0.2, 0.12, 0.07], [0, k * 0.4, k * 0.35]); for (let i = 0; i < 3; i++) tuft(h, i % 2 ? fur2 : fur, [k * (0.34 + i * 0.03), 0.2 - i * 0.14, 0.12 - i * 0.05], [k * 0.4, -1, 0.1], 0.14, 0.7) }
+    for (let i = 0; i < 7; i++) tuft(h, i % 2 ? fur2 : fur, [(i - 3) * 0.1, 0.4 - Math.abs(i - 3) * 0.03, 0.05], [(i - 3) * 0.28, 0.5, -0.8], 0.17, 0.75); for (let i = -2; i < 3; i++) tuft(h, i % 2 ? fur2 : fur, [i * 0.12, -0.38, 0.32 - Math.abs(i) * 0.04], [i * 0.12, -1, 0.1], 0.13, 0.55 - Math.abs(i) * 0.08)
+    // icicles on its back, and a club: a tree trunk with a block of ice frozen onto it
+    for (let i = 0; i < 7; i++) tuft(b, ice, [(i - 3) * 0.26, 3.08 - Math.abs(i - 3) * 0.08, -0.62], [(i - 3) * 0.2, 1, -0.75], 0.15, 1 - Math.abs(i - 3) * 0.14)
+    const w = p.pole = group(p.armR, -0.1, -1.86, 0.36); add(w, 'pole', wood, [0, 0.5, 0], [0.13, 2, 0.13], [Math.PI, 0, 0]); add(w, 'crag', ice, [0, 1.75, 0], [0.42, 0.66, 0.42]); add(w, 'crag', lit, [0.05, 1.5, 0.12], [0.26, 0.3, 0.3]); for (let i = 0; i < 9; i++) { const a = i * 2.4; tuft(w, ice, [Math.sin(a) * 0.28, 1.35 + i * 0.1, Math.cos(a) * 0.28], [Math.sin(a), 0.35, Math.cos(a)], 0.12, 0.46) } tuft(w, ice, [0, 2.2, 0], [0, 1, 0], 0.2, 0.6)
+    p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.6) o.castShadow = false }); return fuse(p)
+  },
   twins() { // two winged knights of the sky: the sun, tall and slim, and the moon, small and round
     const p = base(), sun = { cloth: mat('#e39a34', 0.08), deep: mat('#b0512a'), pale: mat('#fff0d2', 0.1), light: shine('#ffd76a', 0.7) }, moon = { cloth: mat('#7488d6', 0.08), deep: mat('#424f9e'), pale: mat('#e6edff', 0.1), light: shine('#dfe9ff', 0.7) }, face = mat('#ffe3c4', 0.08)
     p.pair = [group(p.body, -1.5, 0.45), group(p.body, 1.5, 0.45)]; const [A, B] = p.pair.map(g => { const q = group(g); q.scale.setScalar(0.9); return q })
@@ -278,19 +303,45 @@ const MAKE = {
     const d = p.shield = group(p.twin.armL, 0, -0.8, 0.5), disc = group(d, 0.05, 0.1, 0.24); add(disc, 'tube', gold(), [0, 0, -0.03], [0.7, 0.08, 0.7], [Math.PI / 2, 0, 0]); add(disc, 'ball', moon.light, [0, 0, 0], [0.62, 0.62, 0.15]); for (const [x, y, r] of [[-0.22, 0.2, 0.14], [0.2, 0.27, 0.09], [0.24, -0.14, 0.16], [-0.14, -0.24, 0.1]]) add(disc, 'ball', '#a9b7e6', [x, y, 0.11], [r, r, 0.05])
     p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.5) o.castShadow = false }); return fuse(p)
   },
-  giant() { // stone, then lava, then gold
-    const st = skin(['#8f948c'], ['#3b302e'], ['#e0a93c', 0.22]), in_ = skin(['#6c7069'], ['#ff6a1f', 0.95], ['#fff0b8', 0.75]), moss = skin(['#6f8a4e'], ['#ff9a2e', 0.8], ['#8fc45a', 0.15]), p = biped({ m: st, m2: in_, wide: 1.12 }); p.skins = [st, in_, moss]
-    add(p.body, 'rock', moss, [0, 2.65, -0.2], [1.15, 0.4, 0.8]); add(p.head, 'rock', moss, [0, 0.75, -0.05], [0.62, 0.25, 0.55]); for (const k of [-1, 1]) add(p[k > 0 ? 'armL' : 'armR'], 'rock', moss, [0, 0.35, 0], [0.45, 0.22, 0.45])
-    const lava = shine('#ff7a22', 1.1), dark = mat('#2f2624')
-    for (const k of [-1, 1]) { // volcano shoulders and blazing fists
-      const a = later(p, 0, group(p[k > 0 ? 'armL' : 'armR'])); for (const [x, y, z, s, r] of [[0.1, 0.75, 0, 1, 0.15], [0.45, 0.55, 0.1, 0.75, 0.7], [0.1, 0.6, -0.4, 0.7, 0.1]]) { add(a, 'cone', dark, [k * x, y, z], [0.3 * s, 1.1 * s, 0.3 * s], [z, 0, -k * r]); add(a, 'cone', lava, [k * (x + r * 0.3 * s), y + 0.4 * s, z * 1.2], [0.13 * s, 0.5 * s, 0.13 * s], [z, 0, -k * r]) }
-      add(a, 'rock', lava, [0, -1.35, 0.05], [0.6, 0.62, 0.6]); for (let i = 0; i < 3; i++) add(a, 'rock', dark, [k * (0.4 - i * 0.05), -1.25 - i * 0.18, 0.35 - i * 0.35], 0.24); const g = glow('#ff7a22', 2.4, 0.5); g.position.y = -1.35; a.add(g)
+  giant() { // a mountain that stood up: boulders over a core, a mossy beard, one great eye asleep in its belly. Then lava, then gold
+    const st = skin(['#949a90'], ['#3b302e'], ['#d9a441', 0.16]), in_ = skin(['#6a6f67'], ['#ff6a1f', 0.95], ['#fff0b8', 0.6]), moss = skin(['#6f8a4e'], ['#ff8a26', 0.8], ['#8fc45a', 0.15])
+    const p = base(), b = p.body, lava = shine('#ff7a22', 1), dark = mat('#2f2624'), fire = [shine('#ff5a14', 0.8), shine('#ff9a26', 0.85), shine('#ffc84a', 0.8)], flames = []; p.skins = [st, in_, moss]; p.sink = 0.62
+    const slab = (to, m, x, y, z, r) => add(to, 'crag', m, [x, y, z], r, [x * 2.3 + z, y * 1.7, z * 2.9 + x])
+    // the core shows between the boulders, and glows later on
+    add(b, 'ball', in_, [0, 2.15, -0.05], [0.98, 1, 0.8]); add(b, 'ball', in_, [0, 1.3, 0], [0.8, 0.45, 0.6])
+    for (const k of [-1, 1]) {
+      slab(b, st, k * 0.6, 2.68, 0.5, [0.62, 0.48, 0.46]); slab(b, st, k * 0.9, 2.1, 0.12, [0.34, 0.55, 0.56]); slab(b, st, k * 0.6, 1.5, 0.35, [0.36, 0.32, 0.4]); slab(b, st, k * 0.62, 2.1, -0.62, [0.58, 0.62, 0.4]); slab(b, st, k * 0.85, 3, -0.25, [0.62, 0.45, 0.62]); slab(b, st, k * 0.45, 1.38, -0.42, [0.45, 0.36, 0.36])
+      const l = group(b, k * 0.6, 1.2); add(l, 'ball', in_, [0, -0.35, 0], [0.34, 0.6, 0.36]); slab(l, st, 0, -0.18, 0.08, [0.46, 0.38, 0.5]); slab(l, st, k * 0.03, -0.72, 0.05, [0.42, 0.3, 0.46]); slab(l, st, 0, -1.02, 0.16, [0.52, 0.22, 0.62]); for (const t of [-1, 0, 1]) slab(l, st, t * 0.3, -1.07, 0.66 - Math.abs(t) * 0.08, [0.18, 0.15, 0.2]); p.legs.push(l)
+      // arms down to the ground, with fists like boulders
+      const a = group(b, k * 1.5, 3.05, 0.1), X = k * 0.42; chain(a, in_, [[0, 0, 0], [X, -0.8, 0], [X, -1.7, 0.15]], 0.27, 0.27, 'pole'); slab(a, st, k * 0.05, 0.02, 0, [0.64, 0.56, 0.62]); slab(a, st, k * 0.32, -0.6, 0, [0.31, 0.28, 0.33]); slab(a, st, X, -1.35, 0.06, [0.46, 0.54, 0.48]); slab(a, st, X, -2.12, 0.18, [0.62, 0.48, 0.6]); for (let i = -1; i < 2; i++) slab(a, st, X + i * 0.36, -2.28, 0.68 - Math.abs(i) * 0.07, [0.22, 0.28, 0.23]); slab(a, st, X - k * 0.58, -2.02, 0.45, [0.19, 0.23, 0.25])
+      add(a, 'crag', moss, [0, 0.36, -0.02], [0.52, 0.24, 0.5]); for (let i = 0; i < 6; i++) tuft(a, moss, [k * 0.36 * Math.sin(i), 0.3, 0.42 * Math.cos(i)], [k * Math.sin(i) * 0.5, -1, Math.cos(i) * 0.5], 0.13, 0.55 + (i % 3) * 0.12); p[k > 0 ? 'armL' : 'armR'] = a
     }
-    const eye = later(p, 0, group(p.body, 0, 1.72, 0.98)); add(eye, 'ball', dark, [0, 0, -0.08], [0.66, 0.5, 0.2]); add(eye, 'ball', shine('#ffd23f', 1.3), [0, 0, 0], [0.52, 0.38, 0.2]); add(eye, 'ball', shine('#ff4a12', 1), [0, 0, 0.12], [0.24, 0.3, 0.12]); add(eye, 'ball', '#1d0f0a', [0, 0, 0.21], [0.09, 0.22, 0.06]); eye.add(glow('#ff8a2a', 2.6, 0.55)); p.belly = eye
-    const back = later(p, 0, group(p.body, 0, 2.5, -0.75)); for (let i = 0; i < 5; i++) add(back, 'cone', i % 2 ? lava : dark, [(i - 2) * 0.42, 0.45 - Math.abs(i - 2) * 0.12, 0], [0.24, 1.5 - Math.abs(i - 2) * 0.25, 0.24], [-0.45, 0, -(i - 2) * 0.25])
-    const tr = later(p, 1, group(p.head, 0, 0.8)); add(tr, 'pole', '#7a5a34', [0, 0.5, 0], [0.22, 1.2, 0.22]); for (let i = 0; i < 9; i++) add(tr, 'ball', shine(i % 2 ? '#f3bd4c' : '#ffe08a', 0.5), [Math.sin(i * 0.7) * (i < 7 ? 0.95 : 0.3), 1.3 + (i % 3) * 0.32, Math.cos(i * 0.7) * (i < 7 ? 0.95 : 0.3)], 0.6)
-    circling(p, 1.9, 2.7, 7, (g, i) => add(g, 'rock', i % 2 ? shine('#ffd36b', 0.7) : st, [0, 0, 0], 0.27 + (i % 3) * 0.08))
-    return p
+    slab(b, st, 0, 2.95, -0.55, [0.95, 0.62, 0.62]); slab(b, st, 0, 2.3, -0.75, [0.5, 0.5, 0.36])
+    // a ring of stones round the sleeping eye
+    for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + 0.35; slab(b, st, Math.sin(a) * 0.68, 1.85 + Math.cos(a) * 0.55, 0.7 - Math.abs(Math.sin(a)) * 0.1, [0.21, 0.19, 0.2]) } add(b, 'ball', st, [0, 1.85, 0.62], [0.52, 0.38, 0.3]); for (let i = -3; i < 4; i++) add(b, 'box', dark, [i * 0.115, 1.76 + i * i * 0.011, 0.92 - i * i * 0.017], [0.13, 0.05, 0.05], [0, i * 0.17, i * 0.16])
+    // moss on its back and round its waist, and one small sapling
+    add(b, 'crag', moss, [0, 3.38, -0.55], [0.85, 0.24, 0.52]); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; tuft(b, moss, [Math.sin(a) * 0.86, 1.36, Math.cos(a) * 0.66], [Math.sin(a) * 0.35, -1, Math.cos(a) * 0.35], 0.2, 0.55 + (i * 5 % 4) * 0.1) }
+    const small = group(b, 0.35, 3.5, -0.6); add(small, 'pole', '#7a5a34', [0, 0.25, 0], [0.06, 0.6, 0.06], [0, 0, -0.15]); for (const [x, y, z, r] of [[0.05, 0.75, 0, 0.3], [-0.18, 0.6, 0.08, 0.2], [0.28, 0.6, -0.05, 0.2]]) add(small, 'crag', '#8fb04e', [x, y, z], r)
+    // a small head sunk between the shoulders: heavy brow, big nose, a long beard of moss
+    const h = p.head = group(b, 0, 3.05, 0.78); slab(h, st, 0, 0.08, -0.05, [0.5, 0.48, 0.46]); add(h, 'ball', in_, [0, 0.02, 0.18], [0.36, 0.26, 0.24]); add(h, 'crag', st, [0, 0.3, 0.3], [0.5, 0.15, 0.26], [0.2, 0, 0]); add(h, 'crag', st, [0, -0.02, 0.5], [0.13, 0.17, 0.15]); eyes(h, 0.21, 0.09, 0.4, 0.125, '#ffe9a8')
+    add(h, 'crag', moss, [0, 0.5, -0.1], [0.44, 0.17, 0.42]); for (let i = -3; i < 4; i++) tuft(h, moss, [i * 0.12, -0.14, 0.42 - Math.abs(i) * 0.06], [i * 0.13, -1, 0.22], 0.14, 0.78 - Math.abs(i) * 0.13); for (const k of [-1, 1]) tuft(h, moss, [k * 0.05, -0.14, 0.52], [k, -0.55, 0], 0.09, 0.42)
+    // round two: volcanoes on the shoulders, a beard of fire, and the eye wakes up
+    const blaze = (to, x = 0, y = 0, z = 0) => { const g = group(later(p, 0, group(to, x, y, z))); flames.push(g); return g }
+    for (const k of [-1, 1]) {
+      const to = p[k > 0 ? 'armL' : 'armR'], a = blaze(to); for (const [x, y, z, s, r] of [[0.05, 0.75, 0, 1.05, 0.12], [0.42, 0.5, 0.15, 0.75, 0.7], [0.1, 0.55, -0.42, 0.7, 0.15]]) { const at = [k * x, y, z], up = [k * Math.sin(r), Math.cos(r), z * 0.9]; tuft(a, dark, [at[0], y - 0.4 * s, z], up, 0.42 * s, 1.25 * s); add(a, 'cone', lava, [at[0] + up[0] * 0.5 * s, y + 0.52 * s, z * 1.45], [0.2 * s, 0.6 * s, 0.2 * s], [z * 0.9, 0, -k * r]) }
+      for (let i = 0; i < 5; i++) slab(a, lava, k * 0.42 + Math.sin(i * 1.3) * 0.48, -2.12 + Math.cos(i * 2.1) * 0.28, 0.18 + Math.cos(i * 1.3) * 0.48, 0.2); const g = glow('#ff7a22', 2.6, 0.4); g.position.set(k * 0.42, -2.1, 0); a.add(g)
+      const f = blaze(to, k * 0.12, 1, 0); for (let i = 0; i < 4; i++) tuft(f, fire[i % 3], [0, 0, 0], [k * (i - 1) * 0.3, 1, (i % 2) * 0.5 - 0.25], 0.45, 1.1 - i * 0.12, 'flame'); const w = blaze(to, k * 0.42, -2, 0.1); for (let i = 0; i < 5; i++) tuft(w, fire[i % 3], [Math.sin(i * 1.26) * 0.4, 0, Math.cos(i * 1.26) * 0.4], [Math.sin(i * 1.26) * 0.5, 1, Math.cos(i * 1.26) * 0.5], 0.36, 0.85, 'flame')
+    }
+    const eye = later(p, 0, group(b, 0, 1.85, 0.88)); add(eye, 'ball', dark, [0, 0, -0.08], [0.62, 0.47, 0.2]); add(eye, 'ball', shine('#ffd23f', 1.1), [0, 0, 0], [0.5, 0.37, 0.2]); add(eye, 'ball', shine('#ff4a12', 1), [0, 0, 0.12], [0.23, 0.29, 0.12]); add(eye, 'ball', '#1d0f0a', [0, 0, 0.21], [0.085, 0.22, 0.06]); eye.add(glow('#ff8a2a', 2.4, 0.45)); p.belly = eye
+    const beard = blaze(h, 0, -0.1, 0.4); for (let i = -2; i < 3; i++) tuft(beard, fire[(i + 2) % 3], [i * 0.15, 0, 0], [i * 0.3, -1, 0.35], 0.3, 0.85 - Math.abs(i) * 0.14, 'flame'); const crest = blaze(b, 0, 3.3, -0.6); for (let i = 0; i < 7; i++) tuft(crest, fire[i % 3], [(i - 3) * 0.24, 0, 0], [(i - 3) * 0.22, 1, -0.5], 0.5, 1.7 - Math.abs(i - 3) * 0.25, 'flame')
+    // round three: the sapling is a great golden tree, with roots down its back and golden stones circling
+    const tr = later(p, 1, group(b, 0, 3.35, -0.6)), bark = mat('#7a5a34'), leaf = [shine('#f0b23c', 0.35), shine('#ffd670', 0.4), shine('#e0932c', 0.3)]; chain(tr, bark, [[0, -0.2, 0], [0.08, 0.6, -0.05], [-0.05, 1.3, 0], [0, 1.9, 0]], 0.3, 0.16, 'pole')
+    for (const [x, y, z] of [[1.3, 1.7, 0.1], [-1.3, 1.75, 0], [0.6, 2.4, -0.4], [-0.6, 2.45, 0.35], [0.1, 1.9, 0.9], [0, 2.8, 0]]) { chain(tr, bark, [[0, 0.9, 0], [x * 0.5, y * 0.65 + 0.15, z * 0.5], [x, y, z]], 0.14, 0.06); for (let i = 0; i < 4; i++) add(tr, 'crag', leaf[(i + (x > 0 ? 1 : 0)) % 3], [x + Math.sin(i * 1.7) * 0.36, y + 0.15 + (i % 2) * 0.25, z + Math.cos(i * 1.7) * 0.36], [0.46, 0.36, 0.46], [i, i * 2, 0]) }
+    for (const [x, y, z] of [[0.9, -0.7, -0.15], [-0.9, -0.7, -0.15], [0.45, -1.3, -0.35], [-0.45, -1.3, -0.35], [0.6, -0.15, 0.55], [-0.6, -0.15, 0.55]]) chain(tr, bark, [[0, 0, 0], [x * 0.6, 0.12, z * 0.8 - 0.08], [x, y, z]], 0.15, 0.08)
+    circling(p, 1.9, 2.9, 7, (g, i) => slab(g, i % 2 ? shine('#ffd36b', 0.6) : st, 0, 0, 0, 0.26 + (i % 3) * 0.08))
+    for (const g of flames) g.traverse(o => { o.castShadow = false }); p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.4) o.castShadow = false })
+    p.morph = v => { small.visible = v < 2; small.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))); flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }) }
+    return fuse(p)
   },
   wolf() { // a lean moon wolf, then one that swallowed the moon, then the full moon itself
     const m = skin(['#7288bd'], ['#2c3a8c', 0.15], ['#7d9cf2', 0.2]), back = skin(['#46568c'], ['#1a2260', 0.1], ['#4467d6', 0.2]), pale = skin(['#d3e0f8'], ['#6fc4ff', 0.6], ['#f4f8ff', 0.4]), p = base(), b = p.body, moonlit = shine('#dfeaff', 0.9), fire = [shine('#3f7dff', 0.7), shine('#6fc4ff', 0.75), shine('#b8e6ff', 0.6)]
@@ -367,21 +418,45 @@ const MAKE = {
     }
     return fuse(p)
   },
-  dragon() {
-    const m = skin(['#5f9fd0'], ['#2347a8', 0.15], ['#74cdf0', 0.25]), dk = skin(['#3f78ab'], ['#1a2f78', 0.1], ['#2f86c4', 0.25]), belly = skin(['#e4f4fb'], ['#5fe0ff', 0.9], ['#ffffff', 0.6]), ice = shine('#b8efff', 0.7), p = base(), b = p.body; p.quad = true
-    add(b, 'ball', m, [0, 1.8, -0.2], [0.95, 0.95, 1.5]); for (let i = 0; i < 5; i++) add(b, 'ball', belly, [0, 1.25 + i * 0.32, 0.72 + Math.sin(i * 0.7) * 0.32], [0.62 - i * 0.05, 0.24, 0.42])
-    for (const z of [0.75, -1]) for (const k of [-1, 1]) { const l = group(b, k * 0.72, 1.55, z); add(l, 'ball', m, [0, -0.1, 0], [0.38, 0.6, 0.48]); add(l, 'pole', dk, [0, -0.85, 0.05], [0.22, 0.95, 0.24]); add(l, 'ball', m, [0, -1.4, 0.15], [0.3, 0.17, 0.42]); for (const c of [-1, 0, 1]) add(l, 'cone', belly, [c * 0.15, -1.44, 0.58], [0.06, 0.22, 0.06], [Math.PI / 2, 0, 0]); p.legs.push(l) }
-    const neck = [[2.2, 1, 0.56], [2.5, 1.32, 0.5], [2.8, 1.54, 0.45], [3.05, 1.66, 0.42]]; neck.forEach(([y, z, r], i) => { add(b, 'ball', m, [0, y, z], [r, 0.42, r]); add(b, 'ball', belly, [0, y - 0.05, z + r * 0.45], [r * 0.65, 0.26, r * 0.7]); add(b, 'cone', ice, [0, y + 0.2, z - r * 1.05], [0.1, 0.45, 0.17], [-0.9, 0, 0]) })
-    p.head = group(b, 0, 3.4, 1.78); p.head.rotation.x = 0.32; p.head.scale.setScalar(1.18); const h = p.head
-    add(h, 'ball', m, [0, 0.05, 0], [0.5, 0.42, 0.52]); add(h, 'box', m, [0, -0.02, 0.62], [0.52, 0.27, 0.8], [0.12, 0, 0]); add(h, 'ball', dk, [0, 0.02, 1], [0.3, 0.19, 0.2]); p.jaw = group(h, 0, -0.18, 0.15); add(p.jaw, 'box', belly, [0, -0.05, 0.42], [0.42, 0.13, 0.75])
+  dragon() { // a long-necked dragon shaggy with frost, then one with lightning in its horns, then the crown of winter
+    const m = skin(['#6d9fc6'], ['#2a4aa6', 0.12], ['#8fd2ee', 0.2]), dk = skin(['#45709a'], ['#182a6b', 0.1], ['#3f93c9', 0.2]), pale = skin(['#e2f0f8'], ['#7fd8ff', 0.55], ['#ffffff', 0.4]), web = skin(['#a5cde4'], ['#3b7fe0', 0.3], ['#dff6ff', 0.3])
+    const p = base(), b = p.body, ice = shine('#b8efff', 0.55), bolt = shine('#fff3a6', 1.2), flames = []; p.skins = [m, dk, pale, web]; p.quad = true; p.flies = 1; p.sink = 1
+    // deep chest, lean belly, strong hips, pale plates underneath
+    add(b, 'ball', m, [0, 2.2, 0.55], [0.72, 0.88, 0.88]); add(b, 'ball', m, [0, 2.15, -0.4], [0.58, 0.64, 1.1]); add(b, 'ball', m, [0, 2.1, -1.25], [0.62, 0.68, 0.72]); add(b, 'ball', dk, [0, 2.62, -0.3], [0.46, 0.38, 1.4]); for (let i = 0; i < 8; i++) add(b, 'ball', pale, [0, 2.2 - Math.sin(i * 0.36) * 0.62, 1.2 - i * 0.3], [0.5 - i * 0.03, 0.22, 0.27], [0.8 - i * 0.12, 0, 0])
+    const claw = (g, y, z) => { add(g, 'ball', m, [0, y + 0.03, z + 0.12], [0.27, 0.18, 0.36]); for (const c of [-1, 0, 1]) { add(g, 'ball', m, [c * 0.17, y - 0.02, z + 0.42 - Math.abs(c) * 0.06], [0.1, 0.11, 0.18]); add(g, 'cone', ice, [c * 0.18, y - 0.04, z + 0.66 - Math.abs(c) * 0.06], [0.06, 0.26, 0.06], [1.8, 0, 0]) } tuft(g, ice, [0, y + 0.2, z - 0.1], [0, 0.3, -1], 0.07, 0.35) }
+    for (const k of [-1, 1]) limb(p, k * 0.62, 2, 0.75, 1, m, 0.3, [[0, 0], [-0.8, -0.25], [-1.82, 0.02]], claw)
+    for (const k of [-1, 1]) limb(p, k * 0.55, 2, -1.2, -1, m, 0.36, [[0, 0], [-0.72, 0.34], [-1.25, -0.34], [-1.82, -0.1]], claw)
+    // a long curving neck with frost along the back of it
+    const NECK = [[2.45, 0.95, 0.6], [2.95, 1.4, 0.5], [3.45, 1.55, 0.42], [3.9, 1.62, 0.37], [4.3, 1.86, 0.35]], row = [[], [], [], []]; NECK.forEach(([y, z, r], i) => {
+      const had = b.children.length
+      add(b, 'ball', m, [0, y, z], r); if (i) { const [Y, Z, R] = NECK[i - 1]; bone(b, m, 0, [Y, Z], [y, z], R * 0.95); for (const t of [0.15, 0.65]) add(b, 'ball', pale, [0, Y + (y - Y) * t - 0.04, Z + (z - Z) * t + R * (0.78 - t * 0.12)], [r * 0.72, 0.18, r * 0.5], [0.35, 0, 0]) }
+      for (const [x, q] of [[0, 1], [-0.45, 0.8], [0.45, 0.8]]) tuft(b, x ? pale : ice, [x * r, y + 0.12, z - r * 0.7], [x * 0.9, 0.7, -1], x ? 0.15 : 0.12, (x ? 0.75 : 0.85) * q)
+      row[Math.max(0, i - 1)].push(...b.children.slice(had))
+    }); p.neck = joints(b, row, NECK.slice(0, 4).map(([y, z]) => [0, y, z])); const nape = p.neck[3]
+    // shaggy frost over the shoulders, spines down the back
+    for (const [n, y, z, r, l, fur, tilt] of [[13, 2.5, 0.95, 0.62, 0.8, pale, 0.9], [11, 2.4, 0.5, 0.66, 0.85, web, 1.2]]) for (let i = 0; i < n; i++) { const a = (i / (n - 1) - 0.5) * 4, x = Math.sin(a), c = Math.cos(a); tuft(b, fur, [x * r, y + c * r * 0.8, z], [x, c * 0.8 - 0.2, -tilt], 0.19, l * (i % 2 ? 1 : 0.75)) }
+    for (let i = 0; i < 6; i++) tuft(b, ice, [0, 2.88 - i * i * 0.012, 0.1 - i * 0.3], [0, 1, -0.7], 0.13, 0.78 - Math.abs(i - 1) * 0.07)
+    // a long narrow head: a crest of swept-back horns, a frill of spines, an icicle beard
+    const h = p.head = group(nape, 0, 0.52, 0.38); h.rotation.x = 0.34; add(h, 'ball', m, [0, 0.02, 0], [0.42, 0.37, 0.52]); bone(h, m, 0, [0.02, 0.2], [-0.08, 1.2], 0.3); add(h, 'ball', dk, [0, 0.17, 0.1], [0.27, 0.24, 0.5]); add(h, 'ball', dk, [0, 0.05, 1.18], [0.21, 0.14, 0.2]); tuft(h, ice, [0, 0.14, 1.12], [0, 1, 0.1], 0.07, 0.32)
+    p.jaw = group(h, 0, -0.17, 0.2); bone(p.jaw, pale, 0, [0, 0], [-0.04, 0.92], 0.2); for (let i = 0; i < 5; i++) tuft(p.jaw, ice, [(i % 2 - 0.5) * 0.16, -0.12, 0.12 + i * 0.17], [0, -1, -0.35], 0.055, 0.42 - i * 0.05); eyes(h, 0.27, 0.15, 0.38, 0.13, '#fff0b8')
     for (const k of [-1, 1]) {
-      add(h, 'ball', shine('#cfeeff', 1), [k * 0.13, 0.12, 1.13], 0.05); add(h, 'cone', ice, [k * 0.3, 0.5, -0.4], [0.12, 0.95, 0.12], [-0.9, 0, -k * 0.25]); add(h, 'cone', dk, [k * 0.55, 0.05, -0.25], [0.12, 0.5, 0.06], [-0.5, 0, -k * 1.2]); add(h, 'ball', dk, [k * 0.27, 0.36, 0.25], [0.2, 0.08, 0.22], [0, 0, -k * 0.35]); add(h, 'cone', '#ffffff', [k * 0.2, -0.2, 0.92], [0.045, 0.16, 0.045], [Math.PI, 0, 0])
+      add(h, 'ball', dk, [k * 0.25, 0.33, 0.33], [0.17, 0.07, 0.25], [0.3, 0, k * 0.3]); add(h, 'ball', bolt, [k * 0.1, 0.14, 1.3], 0.04); for (let i = 0; i < 3; i++) add(h, 'cone', '#ffffff', [k * (0.23 - i * 0.03), -0.2, 0.62 + i * 0.22], [0.035, 0.15, 0.035], [Math.PI, 0, 0])
+      chain(h, ice, [[k * 0.2, 0.25, -0.15], [k * 0.36, 0.62, -0.5], [k * 0.46, 0.74, -1], [k * 0.4, 1.08, -1.5]], 0.14, 0.07); chain(h, ice, [[k * 0.32, 0.12, -0.2], [k * 0.62, 0.22, -0.6], [k * 0.76, 0.42, -1]], 0.1, 0.06); for (let i = 0; i < 4; i++) tuft(h, i % 2 ? pale : dk, [k * 0.34, 0.05 - i * 0.1, -0.08], [k * 0.8, -0.05 - i * 0.28, -0.9], 0.09, 0.62 - i * 0.07)
     }
-    eyes(h, 0.3, 0.2, 0.34, 0.16, '#fff0b8')
-    p.tail = group(b, 0, 1.75, -1.4); for (let i = 0; i < 8; i++) { const r = 0.55 - i * 0.055, y = -Math.sin(i * 0.4) * 0.6; add(p.tail, 'ball', m, [Math.sin(i * 0.5) * 0.3, y, -i * 0.44], [r, r, 0.42]); add(p.tail, 'cone', ice, [Math.sin(i * 0.5) * 0.3, y + r, -i * 0.44], [0.08, 0.36, 0.14], [-0.4, 0, 0]) } for (const k of [-1, 1]) add(p.tail, 'cone', ice, [-0.1 + k * 0.2, -0.2, -3.6], [0.2, 0.75, 0.08], [-1.57, 0, k * 0.5])
-    for (let i = 0; i < 5; i++) add(b, 'cone', ice, [0, 2.8 - Math.abs(i - 1.5) * 0.06, 0.45 - i * 0.4], [0.12, 0.6, 0.22], [-0.3, 0, 0])
-    for (const k of [-1, 1]) { const w = batWing(b, k, dk, mat('#a9dcf5', 0.15), 1.25); w.position.set(k * 0.6, 2.5, 0); p.wings.push(w); const w2 = later(p, 0, batWing(b, k, ice, shine('#d8f6ff', 0.35), 0.85)); w2.position.set(k * 0.55, 2.2, -0.9); p.wings.push(w2) }
-    later(p, 1, crown(h, 0.42, 0.5, 9, ice, 0.9)); p.flies = 1; p.skins = [m, dk, belly]; circling(p, 2, 3, 8, g => add(g, 'cone', ice, [0, 0, 0], [0.16, 1, 0.16], [0, 0, 0.3])); return p
+    // a whip of a tail, ending in a fan of ice
+    p.tail = group(b, 0, 2.15, -1.7); let at = [0, 0, 0]; const bends = [], knots = []; for (let i = 1; i < 11; i++) { const had = p.tail.children.length; if (i % 2) { bends.push([]); knots.push(at) } const to = [Math.sin(i * 0.42) * 0.42, -1.55 * Math.sin(Math.min(1, i / 8) * 1.57) + Math.max(0, i - 7) * 0.24, -i * 0.42], r = 0.5 - i * 0.041; chain(p.tail, m, [at, to], r * 1.05, r, 'pole'); add(p.tail, 'ball', i % 2 ? m : dk, to, r * 0.86); tuft(p.tail, ice, [to[0], to[1] + r * 0.6, to[2]], [0, 1, -0.9], 0.09, 0.52 - i * 0.02); at = to; bends.at(-1).push(...p.tail.children.slice(had)) } p.whip = joints(p.tail, bends, knots); at = at.map((v, k) => v - knots[4][k]); for (let i = -2; i < 3; i++) tuft(p.whip[4], ice, at, [i * 0.4, 0.15 + (i % 2) * 0.2, -1], 0.13, 1 - Math.abs(i) * 0.17)
+    // great ragged wings. A second pair, made of ice, opens in round two
+    for (const k of [-1, 1]) { const w = batWing(b, k, dk, web, 1.55); w.position.set(k * 0.5, 2.75, 0.25); for (const [x, y] of [[2.9, 1.1], [2.5, -0.35], [1.35, -0.85]]) add(w.hand, 'cone', ice, [k * 1.55 * (x - 1.1), 1.55 * (y - 1.25) - 0.1, 0], [0.07, 0.4, 0.07], [Math.PI, 0, 0]); p.wings.push(w); const w2 = later(p, 0, batWing(b, k, ice, shine('#d8f6ff', 0.3), 0.95)); w2.position.set(k * 0.45, 2.5, -0.95); p.wings.push(w2) }
+    // round two: lightning leaps from horn to horn, and ice bursts out along its back
+    const storm = (to, ...lines) => { const g = group(later(p, 0, group(to))); flames.push(g); for (const l of lines) chain(g, bolt, l, 0.075, 0.05); return g }
+    storm(h, ...[-1, 1].flatMap(k => [[[k * 0.4, 1.05, -1.45], [k * 0.75, 1.5, -1.3], [k * 0.55, 1.75, -1.4], [k * 1.05, 2.5, -1.2]], [[k * 0.76, 0.42, -1], [k * 1.15, 0.65, -0.85], [k * 1.1, 0.9, -1], [k * 1.7, 1.25, -0.8]]])).add(glow('#fff0a0', 3.6, 0.35)); storm(p.whip[4], ...[0, 1, 2].map(i => [at, [at[0] + Math.sin(i * 2) * 0.4, at[1] + 0.5, at[2] - 0.35], [at[0] + Math.sin(i * 2) * 0.2, at[1] + 0.7, at[2] - 0.55], [at[0] + Math.sin(i * 2) * 0.8, at[1] + 1.2, at[2] - 0.9]]))
+    const spears = later(p, 0, group(b, 0, 2.7, 0)); for (let i = 0; i < 9; i++) { const k = i % 2 ? 1 : -1; tuft(spears, ice, [k * 0.22, 0, 0.55 - i * 0.22], [k * 0.6, 1, -0.55], 0.17, 1.35 - i * 0.07) } const heart = later(p, 0, group(b, 0, 2.1, 1.35)); add(heart, 'ball', shine('#d8f8ff', 0.9), [0, 0, 0], [0.26, 0.32, 0.16]); heart.add(glow('#8fe0ff', 2.2, 0.45))
+    // round three: a tall crown, and one enormous snowflake behind its head
+    later(p, 1, crown(h, 0.36, 0.4, 9, ice, 0.95)); const flake = later(p, 1, group(nape, 0, 0.8, -0.72)), white = shine('#e4f8ff', 0.6); for (let i = 0; i < 6; i++) { const g = group(flake); g.rotation.z = i / 6 * 6.283; add(g, 'box', white, [0, 1.05, 0], [0.12, 2.1, 0.1]); add(g, 'cone', white, [0, 2.25, 0], [0.13, 0.4, 0.09]); for (const [y, l] of [[0.85, 0.5], [1.35, 0.7], [1.8, 0.4]]) for (const k of [-1, 1]) add(g, 'box', white, [k * l * 0.4, y + l * 0.32, 0], [0.09, l, 0.08], [0, 0, -k * 0.9]) } flake.add(glow('#bfeaff', 5.5, 0.35))
+    circling(p, 2, 3.1, 8, g => { add(g, 'cone', ice, [0, 0.4, 0], [0.16, 0.8, 0.16]); add(g, 'cone', ice, [0, -0.2, 0], [0.16, 0.4, 0.16], [Math.PI, 0, 0]) })
+    for (const g of [...flames, flake, spears]) g.traverse(o => { o.castShadow = false }); p.root.traverse(o => { if (o.isMesh && o.geometry != geos.skin && Math.max(...o.scale) < 0.55) o.castShadow = false })
+    p.morph = v => { flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }) }
+    return fuse(p)
   },
   lion() { // a heavy maned lion, then a horned lion of the sun, then a winged lion of the night sky. Gold all the way: only the mane drifts, like a sunset
     const m = skin(['#d9983c'], ['#e39a34', 0.1], ['#e09a40', 0.16]), pale = skin(['#fbe6bd'], ['#fdeabf', 0.1], ['#ffedc4', 0.2]), hair = skin(['#8a3d1a'], ['#a03a16', 0.15], ['#7c2f3c', 0.2]), hair2 = skin(['#b9601f'], ['#d2621c', 0.25], ['#b04c48', 0.25])
@@ -473,27 +548,55 @@ const MAKE = {
     steel.forEach(o => { o.userData.keep = 1 }); return fuse(p)
   },
 }
-MAKE.wild = o => { // put together from the parts the rules picked
-  const m = mat(o.c), m2 = mat(o.c2), ac = mat(o.accent), p = o.beast ? quad({ m, m2, ears: 0 }) : biped({ m, m2, shape: o.rock ? 'rock' : 'ball', wide: o.wide }), h = p.head, top = o.beast ? 0.42 : 0.72
-  if (o.beast) {
-    if (o.animal == 'BUNNY') for (const k of [-1, 1]) add(h, 'ball', m, [k * 0.28, 1, -0.05], [0.15, 0.75, 0.1], [0, 0, -k * 0.15])
-    if (o.animal == 'BEAR') for (const k of [-1, 1]) add(h, 'ball', m, [k * 0.42, 0.45, 0], 0.22)
-    if (o.animal == 'HOUND') for (const k of [-1, 1]) add(h, 'ball', m2, [k * 0.58, 0, 0], [0.13, 0.42, 0.24])
-    if (o.animal == 'PONY') for (let i = 0; i < 6; i++) add(p.body, 'ball', ac, [0, 3.45 - i * 0.24, 1.25 - i * 0.2], [0.16, 0.3, 0.3])
-    if (o.animal == 'DRAGON') { // a chubby baby one
-      p.flies = 0.6; add(h, 'ball', m, [0, -0.1, 0.75], [0.36, 0.26, 0.45]); for (const k of [-1, 1]) { add(h, 'cone', m2, [k * 0.3, 0.6, -0.2], [0.12, 0.7, 0.12], [-0.5, 0, -k * 0.25]); const w = batWing(p.body, k, m, ac, 0.95); w.position.set(k * 0.5, 2.3, -0.2); p.wings.push(w) }
-      for (let i = 0; i < 4; i++) add(p.body, 'cone', ac, [0, 2.65, 0.5 - i * 0.4], [0.1, 0.45, 0.17], [-0.3, 0, 0]); for (let i = 0; i < 5; i++) add(p.tail, 'ball', m, [0, -i * 0.12, -i * 0.4], 0.38 - i * 0.055)
-    } else for (let i = 0; i < 3; i++) add(p.tail, 'ball', o.animal == 'PONY' ? ac : m, [0, 0, -i * 0.3], o.animal == 'BUNNY' ? 0.3 : 0.25)
+// Wild bosses come in two builds: a hunched ogre, and a beast of one of five kinds. Both take a hat on a head about 0.5 wide.
+function ogre(o, m, m2, ac) {
+  const p = base(), b = p.body, w = o.wide, S = o.rock ? 'crag' : 'ball', horn = mat('#f3e6c8'), on = (to, c, x, y, z, r) => add(to, S, c, [x, y, z], r, o.rock ? [x * 3, y * 2, z * 3] : undefined); p.sink = 0.5
+  on(b, m, 0, 1.62, -0.02, [0.95 * w, 0.82, 0.78]); on(b, m, 0, 2.3, -0.14, [1.02 * w, 0.62, 0.72]); add(b, 'ball', m2, [0, 1.55, 0.27 + o.rock * 0.06], [0.72 * w, 0.68, 0.6]); for (const k of [-1, 1]) on(b, m, k * 0.4 * w, 2.25, 0.32, [0.42 * w, 0.32, 0.32])
+  add(b, 'hoop', ac, [0, 1.12, 0], [0.8 * w, 0.68, 1.2], [Math.PI / 2, 0, 0]); add(b, 'tube', gold(), [0, 1.13, 0.72], [0.17, 0.09, 0.17], [Math.PI / 2, 0, 0]); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; tuft(b, i % 2 ? ac : m2, [Math.sin(a) * 0.76 * w, 1.12, Math.cos(a) * 0.64], [Math.sin(a) * 0.25, -1, Math.cos(a) * 0.25], 0.19, 0.5 + (i * 5 % 3) * 0.07) }
+  for (let i = 0; i < o.spots; i++) { const x = (i % 3 - 1) * 0.3 * w, y = 1.42 + (i / 3 | 0) * 0.36, z = 0.27 + o.rock * 0.06 + 0.6 * Math.sqrt(1 - (x / 0.72 / w) ** 2 - ((y - 1.55) / 0.68) ** 2); add(b, 'ball', ac, [x, y, z], [0.1, 0.1, 0.05]) }
+  for (const k of [-1, 1]) {
+    const l = group(b, k * 0.48 * w, 1.05); on(l, m, 0, -0.2, 0.03, [0.4, 0.46, 0.42]); add(l, 'pole', m2, [0, -0.62, 0.02], [0.25, 0.45, 0.27]); on(l, m, 0, -0.9, 0.16, [0.37, 0.18, 0.5]); for (const t of [-1, 0, 1]) add(l, 'ball', horn, [t * 0.22, -0.95, 0.6 - Math.abs(t) * 0.08], [0.09, 0.09, 0.12]); p.legs.push(l)
+    const a = group(b, k * 1.05 * w, 2.42, 0.02); on(a, m, 0, 0, 0, [0.48, 0.44, 0.46]); add(a, 'pole', m, [k * 0.06, -0.5, 0], [0.29, 0.8, 0.29]); on(a, m, k * 0.08, -0.92, 0.02, 0.27); add(a, 'pole', m, [k * 0.08, -1.28, 0.12], [0.33, 0.72, 0.33], [Math.PI - 0.2, 0, 0]); add(a, 'hoop', ac, [k * 0.08, -1.45, 0.16], [0.31, 0.31, 0.7], [Math.PI / 2 - 0.2, 0, 0])
+    on(a, m2, k * 0.08, -1.74, 0.22, [0.32, 0.28, 0.32]); for (let i = -1; i < 2; i++) on(a, m2, k * 0.08 + i * 0.18, -1.86, 0.47 - Math.abs(i) * 0.04, [0.1, 0.15, 0.12]); on(a, m2, -k * 0.22, -1.7, 0.38, [0.1, 0.13, 0.11]); p[k > 0 ? 'armL' : 'armR'] = a
+    if (o.rock) for (let i = 0; i < 3; i++) add(a, 'crag', i ? m : ac, [k * (0.12 - i * 0.16), 0.36 - i * 0.05, -0.05 - i * 0.16], [0.26, 0.24, 0.24], [i, i * 2, k]); else for (let i = 0; i < 9; i++) { const q = i / 9 * 6.283; tuft(a, i % 3 ? m : m2, [Math.sin(q) * 0.34, 0.14, Math.cos(q) * 0.34], [Math.sin(q) * 0.6, -1, Math.cos(q) * 0.6], 0.17, 0.55) }
   }
-  if (o.hat == 'crown') crown(h, top, 0.42)
-  if (o.hat == 'horns') for (const k of [-1, 1]) add(h, 'cone', '#f3e6c8', [k * 0.55, top, 0], [0.16, 0.85, 0.16], [0, 0, -k * 0.6])
-  if (o.hat == 'shroom') { add(h, 'dome', ac, [0, top - 0.25, 0], [1.25, 0.85, 1.25]); for (let i = 0; i < 5; i++) add(h, 'ball', '#fff1d6', [Math.sin(i * 1.26) * 0.85, top + 0.3, Math.cos(i * 1.26) * 0.85], [0.18, 0.1, 0.18]) }
-  if (o.hat == 'helmet') { add(h, 'dome', mat('#9aa7ae', 0, 0.45), [0, top - 0.4, 0], [0.74, 0.6, 0.7]); add(h, 'cone', ac, [0, top + 0.5, 0], [0.18, 0.75, 0.18]) }
-  if (o.hat == 'leaves') for (let i = 0; i < 6; i++) add(h, 'cone', i % 2 ? '#8fb04e' : '#c7d36a', [Math.sin(i) * 0.25, top + 0.25, Math.cos(i) * 0.25], [0.14, 0.8, 0.07], [Math.cos(i) * 0.5, 0, -Math.sin(i) * 0.5])
-  if (o.hat == 'spikes') for (let i = 0; i < 5; i++) add(p.body, 'cone', ac, [0, o.beast ? 2.7 : 3 - i * 0.35, o.beast ? 0.5 - i * 0.4 : -0.75], [0.2, 0.75, 0.2], [o.beast ? -0.2 : -1.2, 0, 0])
-  if (o.wings && o.animal != 'DRAGON') for (const k of [-1, 1]) { const w = wing(p.body, k, ac, m2, 1.1); w.position.set(k * 0.5, 2.3, -0.5); p.wings.push(w) }
-  for (let i = 0; i < o.spots; i++) add(p.body, 'ball', ac, o.beast ? [(i % 2 ? 1 : -1) * 0.66, 1.75 + (i % 3) * 0.25, 0.1 - i * 0.2] : [(i % 3 - 1) * 0.42, 1.35 + (i / 3 | 0) * 0.45, 0.93], [0.15, 0.15, 0.12])
+  const h = p.head = group(b, 0, 2.78, 0.4); on(h, m, 0, 0.06, -0.02, [0.5, 0.46, 0.46]); on(h, m2, 0, -0.22, 0.14, [0.42, 0.24, 0.36]); add(h, 'ball', m, [0, -0.03, 0.47], [0.15, 0.13, 0.16]); add(h, 'box', '#3a2a2a', [0, -0.21, 0.485], [0.42, 0.035, 0.05]); eyes(h, 0.21, 0.1, 0.39, 0.125, '#ffe9a8')
+  for (const k of [-1, 1]) { tuft(h, horn, [k * 0.25, -0.24, 0.42], [k * 0.5, 1, 0.25], 0.055, 0.17); add(h, 'ball', m, [k * 0.21, 0.26, 0.37], [0.21, 0.07, 0.12], [0.1, 0, k * 0.26]); if (!['helmet', 'shroom'].includes(o.hat)) tuft(h, m, [k * 0.42, 0.05, -0.04], [k, 0.25, -0.25], 0.13, 0.5) }
   return p
+}
+// how tall at the hip, how fat, how thick the legs, how high the head, how long the snout
+const ANIMAL = { BEAR: [1.45, 1.25, 0.36, 0.45, 0.62], PONY: [1.85, 0.88, 0.2, 1.25, 0.85], HOUND: [1.7, 0.8, 0.21, 0.85, 0.95], BUNNY: [1.15, 1.02, 0.24, 0.75, 0.4], DRAGON: [1.3, 1.05, 0.29, 1.15, 0.6] }
+function beast(o, m, m2, ac) {
+  const p = base(), b = p.body, A = o.animal, [H, F, L, N, J] = ANIMAL[A], claw = mat('#f3e6c8'), hump = A == 'BEAR' ? 0.28 : 0, shaggy = A == 'BEAR' || A == 'HOUND'; p.quad = true; p.sink = H * 0.55
+  add(b, 'ball', m, [0, H + 0.28 + hump * 0.6, 0.5], [0.62 * F, 0.74 * F, 0.78]); add(b, 'ball', m, [0, H + 0.26, -0.35], [0.55 * F, 0.58 * F, 1]); add(b, 'ball', m, [0, H + 0.2, -0.98], [0.6 * F, 0.64 * F, 0.64]); add(b, 'ball', m2, [0, H + 0.06, 0.62], [0.48 * F, 0.62 * F, 0.72]); add(b, 'ball', m2, [0, H - 0.02, -0.3], [0.42 * F, 0.42 * F, 0.95])
+  const foot = (g, y, z) => { if (A == 'PONY') { add(g, 'pole', ac, [0, y + 0.08, z], [0.24, 0.26, 0.27]); add(g, 'ball', m2, [0, y + 0.26, z - 0.02], [0.23, 0.15, 0.24]); return } add(g, 'ball', m2, [0, y + 0.05, z + 0.12], [L * 1.05, 0.19, L * 1.35]); for (const c of [-1, 0, 1]) add(g, 'cone', claw, [c * L * 0.6, y, z + 0.14 + L * (1.35 - Math.abs(c) * 0.25)], [0.055, 0.2, 0.055], [1.75, 0, 0]) }
+  for (const k of [-1, 1]) limb(p, k * 0.44 * F, H + 0.05, 0.68, 1, m, L, [[0, 0], [-H * 0.42, -0.14], [-H + 0.03, 0.02]], foot); for (const k of [-1, 1]) limb(p, k * 0.42 * F, H + 0.05, -1, -1, m, L * (A == 'BUNNY' ? 1.6 : 1.15), [[0, 0], [-H * 0.4, 0.28], [-H * 0.68, -0.26], [-H + 0.03, -0.08]], foot)
+  for (let i = 0; i < o.spots; i++) { const k = i % 2 ? 1 : -1, z = 0.15 - (i >> 1) * 0.32, y = H + 0.42 + (i % 3) * 0.1, u = (y - H - 0.26) / 0.58 / F; add(b, 'ball', ac, [k * 0.55 * F * Math.sqrt(Math.max(0.1, 1 - u * u - ((z + 0.35) / 1) ** 2)), y, z], [0.07, 0.14, 0.15]) }
+  // neck and head
+  const hy = H + 0.35 + N, hz = 1.35 - (N > 1 ? 0.05 : 0); bone(b, m, 0, [H + 0.4, 0.65], [hy - 0.05, hz - 0.08], 0.46 * (N > 0.8 ? 0.95 : 1.1) * Math.min(F, 1.1)); const h = p.head = group(b, 0, hy, hz)
+  add(h, 'ball', m, [0, 0, 0], [0.5, 0.47, 0.5]); bone(h, m, 0, [-0.06, 0.2], [-0.15, 0.2 + J], A == 'PONY' ? 0.33 : 0.3); add(h, 'ball', m2, [0, -0.16, 0.2 + J * 0.75], [0.27, 0.2, 0.17 + J * 0.3]); add(h, 'ball', '#1d2530', [0, -0.05, 0.24 + J], [0.12, 0.09, 0.09]); eyes(h, 0.27, 0.12, 0.36, 0.13, '#ffe9a8'); for (const k of [-1, 1]) add(h, 'ball', m, [k * 0.27, 0.29, 0.34], [0.18, 0.07, 0.12], [0.1, 0, k * 0.25])
+  if (shaggy) for (const [n, y, z, r, l] of [[13, H + 0.55 + hump, 0.95, 0.42 * F, 0.65], [12, H + 0.4 + hump, 0.45, 0.6 * F, 0.72]]) for (let i = 0; i < n; i++) { const a = (i / (n - 1) - 0.5) * 4.6, x = Math.sin(a), c = Math.cos(a); tuft(b, i % 3 ? m : m2, [x * r, y + c * r * 0.75, z], [x, c * 0.9 - 0.25, -0.85], 0.2, l * (i % 2 ? 1 : 0.8)) }
+  p.tail = group(b, 0, H + 0.4, -1.5)
+  if (A == 'BUNNY') { for (const k of [-1, 1]) { add(h, 'ball', m, [k * 0.24, 0.95, -0.12], [0.17, 0.72, 0.1], [-0.15, 0, -k * 0.16]); add(h, 'ball', m2, [k * 0.24, 0.95, -0.04], [0.1, 0.58, 0.07], [-0.15, 0, -k * 0.16]); for (let i = 0; i < 2; i++) add(h, 'box', claw, [k * 0.06, -0.32, 0.55], [0.09, 0.18, 0.04]) } for (let i = 0; i < 7; i++) tuft(p.tail, i % 2 ? m2 : m, [0, 0, 0], [Math.sin(i * 0.9), Math.cos(i * 0.9), -0.8], 0.22, 0.42) }
+  if (A == 'BEAR') { for (const k of [-1, 1]) { add(h, 'ball', m, [k * 0.4, 0.4, -0.08], [0.2, 0.2, 0.11]); add(h, 'ball', m2, [k * 0.4, 0.39, -0.01], [0.12, 0.12, 0.07]) } for (let i = 0; i < 3; i++) tuft(p.tail, m, [0, 0, 0.1], [(i - 1) * 0.4, 0.2, -1], 0.18, 0.4) }
+  if (A == 'HOUND') { for (const k of [-1, 1]) { add(h, 'ball', m2, [k * 0.5, -0.02, -0.08], [0.1, 0.42, 0.23], [0, 0, k * 0.2]); tuft(h, claw, [k * 0.15, -0.22, 0.95], [0, -1, 0], 0.045, 0.16) } chain(p.tail, m, [[0, 0, 0], [0, 0.18, -0.45], [0, 0.6, -0.75], [0, 1.02, -0.7]], 0.15, 0.09) }
+  if (A == 'PONY') { for (const k of [-1, 1]) tuft(h, m, [k * 0.24, 0.32, -0.14], [k * 0.25, 1, 0], 0.13, 0.5); for (let i = 0; i < 9; i++) { const t = i / 8; tuft(b, ac, [(i % 2 - 0.5) * 0.12, hy + 0.35 - t * 1.35, hz - 0.25 - t * 0.85], [(i % 2 - 0.5) * 0.9, 0.35, -1], 0.34, 0.85, 'flame') } tuft(h, ac, [0, 0.42, 0], [0, 0.1, 1], 0.26, 0.5, 'flame'); for (let i = 0; i < 6; i++) tuft(p.tail, i % 3 ? ac : m2, [0, 0, 0], [Math.sin(i * 2) * 0.3, -0.7 + (i % 3) * 0.2, -0.8], 0.36, 1.35 - i * 0.08, 'flame') }
+  if (A == 'DRAGON') { // a chubby baby one
+    p.flies = 0.6; for (const k of [-1, 1]) { if (o.hat != 'horns') chain(h, claw, [[k * 0.24, 0.3, -0.12], [k * 0.36, 0.62, -0.35], [k * 0.36, 0.95, -0.5]], 0.11, 0.07); for (let i = 0; i < 2; i++) tuft(h, ac, [k * 0.42, 0.02 - i * 0.14, -0.1], [k, 0.1 - i * 0.4, -0.6], 0.1, 0.4); const w = batWing(b, k, m, ac, 1); w.position.set(k * 0.42, H + 0.75, 0); p.wings.push(w) }
+    for (let i = 0; i < 7; i++) add(b, 'ball', m2, [0, H + 0.75 - i * 0.17, 1.06 - Math.abs(i - 1.5) * 0.05 - i * i * 0.012], [0.4, 0.12, 0.2]); if (o.hat != 'spikes') for (let i = 0; i < 5; i++) tuft(b, ac, [0, H + 0.82 - i * i * 0.012, 0.35 - i * 0.36], [0, 1, -0.6], 0.12, 0.45); let at = [0, 0, 0]; const bends = [], knots = []; for (let i = 1; i < 7; i++) { const had = p.tail.children.length; if (i % 2) { bends.push([]); knots.push(at) } const to = [Math.sin(i * 0.6) * 0.25, -Math.sin(i * 0.3) * 0.75, -i * 0.36]; chain(p.tail, m, [at, to], 0.42 - i * 0.05, 0.36 - i * 0.05, 'pole'); add(p.tail, 'ball', m, to, 0.36 - i * 0.045); if (i % 2) tuft(p.tail, ac, [to[0], to[1] + 0.25 - i * 0.03, to[2]], [0, 1, -0.7], 0.09, 0.32); at = to; bends.at(-1).push(...p.tail.children.slice(had)) } p.whip = joints(p.tail, bends, knots); at = at.map((v, k) => v - knots[2][k]); for (const k of [-1, 1]) tuft(p.whip[2], ac, at, [k * 0.8, 0.1, -1], 0.14, 0.5)
+  }
+  return p
+}
+MAKE.wild = o => { // put together from the parts the rules picked
+  const m = mat(o.c), m2 = mat(o.c2), ac = mat(o.accent), p = (o.beast ? beast : ogre)(o, m, m2, ac), b = p.body, h = p.head, H = o.beast ? ANIMAL[o.animal][0] : 0, steel = mat('#9aa7ae', 0, 0.45), cream = mat('#fff1d6')
+  if (o.hat == 'crown') { crown(h, 0.38, 0.4, 8, gold(), 0.45); for (let i = 0; i < 4; i++) add(h, 'ball', ac, [Math.sin(i * 1.571) * 0.42, 0.4, Math.cos(i * 1.571) * 0.42], 0.07) }
+  if (o.hat == 'horns') for (const k of [-1, 1]) chain(h, cream, [[k * 0.3, 0.28, -0.05], [k * 0.72, 0.36, -0.05], [k * 0.98, 0.68, 0.05], [k * 0.92, 1.08, 0.18]], 0.17, 0.1)
+  if (o.hat == 'shroom') { const c = group(h, 0, 0.38, -0.1); c.rotation.x = -0.12; add(c, 'cap', ac, [0, 0, 0], [1.12, 0.85, 1.08]); add(c, 'cone', cream, [0, 0, 0], [0.98, 0.24, 0.95], [Math.PI, 0, 0]); for (const [a, y, r] of [[0.4, 0.4, 0.2], [-0.6, 0.62, 0.16], [1.6, 0.45, 0.2], [2.7, 0.55, 0.2], [-1.7, 0.35, 0.18], [-2.7, 0.7, 0.15], [-0.15, 0.2, 0.1]]) { const R = capR(y); add(c, 'ball', cream, [Math.sin(a) * R * 1.12, y * 0.85, Math.cos(a) * R * 1.08], [r, r * 0.85, r * 0.35], [-0.6 * Math.cos(a), a, 0]) } }
+  if (o.hat == 'helmet') { add(h, 'dome', steel, [0, 0.17, -0.04], [0.57, 0.5, 0.57]); add(h, 'hoop', gold(), [0, 0.2, -0.04], [0.56, 0.56, 0.8], [Math.PI / 2, 0, 0]); add(h, 'box', gold(), [0, 0.1, 0.55], [0.08, 0.34, 0.06]); for (let i = 0; i < 5; i++) tuft(h, ac, [0, 0.64 - i * i * 0.022, 0.18 - i * 0.16], [0, 1, -0.4 - i * 0.35], 0.3, 0.72 - i * 0.04, 'flame') }
+  if (o.hat == 'leaves') { for (let i = 0; i < 12; i++) { const a = i * 2.4, r = i < 7 ? 1 : 0.35; tuft(h, i % 3 ? '#8fb04e' : '#c7d36a', [Math.sin(a) * 0.3 * r, 0.33 + (1 - r) * 0.12, Math.cos(a) * 0.3 * r - 0.05], [Math.sin(a) * r, 0.75, Math.cos(a) * r - 0.1], 0.36, 0.72, 'petal') } for (const [x, z] of [[0.2, 0.25], [-0.25, 0.15], [0.05, -0.3]]) add(h, 'ball', ac, [x, 0.56, z], 0.11) }
+  if (o.hat == 'spikes') for (let i = 0; i < 6; i++) for (const k of i % 2 ? [0] : [-1, 1]) o.beast ? tuft(b, ac, [k * 0.18, H + 0.88 * (i < 1 ? 1.05 : 1) - Math.max(0, i - 3) * 0.06, 0.5 - i * 0.3], [k * 0.35, 1, -0.55], 0.17, 0.75) : tuft(b, ac, [k * 0.3, 2.85 - i * 0.24, -0.6 - Math.sin(i * 0.6) * 0.14], [k * 0.4, 0.75, -1], 0.18, 0.8)
+  if (o.wings) for (const k of [-1, 1]) { const w = plumes(b, k, ac, m2, 1.05); w.position.set(k * 0.42, o.beast ? H + 0.55 : 2.35, o.beast ? -0.1 : -0.6); p.wings.push(w) }
+  p.root.traverse(o => { if (o.isMesh && o.geometry != geos.skin && Math.max(...o.scale) < 0.5) o.castShadow = false }); return fuse(p)
 }
 export function creature(kind, look) {
   const p = MAKE[kind](look)
@@ -505,74 +608,91 @@ export function creature(kind, look) {
 }
 // Minions: every region has two families (r and r + 6) and the odd stranger; the rest is rolled fresh for each one.
 const PUFF = ['#8f9a80', '#e0785a', '#c94a38', '#4d6f9e', '#ffd36b', '#8d6fe0', '#b98258', '#7fb8e8', '#e0668a', '#8b93a6', '#7f9fe0', '#6b6480']
+const ROOT = '#8a7a66', MOSS = '#6f8a4e'
 const KIND = [
   (p, b, m, x) => { // pebble: a baby stone giant
-    add(b, 'rock', m, [0, 0.66, 0], [0.62, 0.62, 0.56]); for (const k of [-1, 1]) add(b, 'rock', m, [k * 0.72, 0.5, 0.1], [0.24, 0.32, 0.24])
-    add(p.head, 'rock', '#6f8a4e', [0, 0.42, -0.05], [0.5, 0.18, 0.45]); if (x) add(p.head, 'tube', '#6f8a4e', [0, 0.7, 0], [0.04, 0.4, 0.04]); if (x) for (const k of x == 1 ? [1] : [-1, 1]) add(p.head, 'ball', '#a9cf62', [k * 0.17, 0.9, 0], [0.2, 0.07, 0.12], [0, 0, k * 0.4])
+    add(b, 'crag', m, [0, 0.7, 0], [0.6, 0.6, 0.54]); add(b, 'crag', m, [0, 0.36, 0.05], [0.5, 0.26, 0.48], [1, 2, 0]); add(p.head, 'crag', m, [0, 0.25, 0.36], [0.44, 0.1, 0.2], [0.2, 0, 0]); add(p.head, 'crag', m, [0, -0.08, 0.52], [0.1, 0.12, 0.1])
+    for (const k of [-1, 1]) { add(b, 'crag', m, [k * 0.66, 0.8, 0], [0.22, 0.2, 0.22], [k, 1, 0]); add(b, 'crag', m, [k * 0.76, 0.42, 0.12], [0.24, 0.27, 0.24], [2, k, 0]) }
+    add(p.head, 'crag', MOSS, [0, 0.42, -0.06], [0.48, 0.16, 0.44]); for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.55 + 3.14; tuft(p.head, MOSS, [Math.sin(a) * 0.42, 0.4, Math.cos(a) * 0.38 - 0.06], [Math.sin(a) * 0.5, -1, Math.cos(a) * 0.5], 0.12, 0.32 + (i % 3) * 0.07) } if (x) { chain(p.head, MOSS, [[0, 0.5, 0], [0.03, 0.72, 0]], 0.05, 0.05, 'pole'); for (const k of x == 1 ? [1] : [-1, 1]) tuft(p.head, '#a9cf62', [0.03, 0.7, 0], [k, 0.7, 0.2], 0.26, 0.4, 'petal') }
   },
   (p, b, m, x) => { // crab
-    add(b, 'ball', m, [0, 0.55, 0], [0.8, 0.45, 0.55]); for (const k of [-1, 1]) {
-      add(b, 'ball', m, [k * 0.88, 0.72, 0.4], x == 1 && k > 0 ? 0.42 : 0.3); add(b, 'cone', m, [k * 0.8, 1.05, 0.5], [0.12, 0.42, 0.12], [0.3, 0, k * 0.35]); add(b, 'cone', m, [k * 1.05, 1.02, 0.5], [0.1, 0.36, 0.1], [0.3, 0, -k * 0.4])
-      add(p.head, 'tube', m, [k * 0.22, -0.1, 0.38], [0.06, 0.4, 0.06]); const l = group(b, k * 0.62, 0.35, -0.15); add(l, 'pole', m, [k * 0.18, -0.12, 0], [0.08, 0.5, 0.08], [0, 0, k * 0.8]); p.legs.push(l) }
-    if (x == 2) add(b, 'cone', '#f3e3c8', [0, 1.05, -0.2], [0.34, 0.6, 0.34], [-0.4, 0, 0]) // a shell on its back
+    const shell = mat('#8f4a4a'), pale = mat('#f3d9bb'); add(b, 'ball', m, [0, 0.46, 0.06], [0.74, 0.27, 0.52]); add(b, 'cap', shell, [0, 0.55, -0.06], [0.86, 0.46, 0.62]); for (const [q, y, z, r] of [[0.35, 0.86, 0.12, 0.15], [-0.4, 0.84, 0, 0.17], [0.05, 0.97, -0.15, 0.17], [0.5, 0.78, -0.25, 0.13], [-0.3, 0.86, -0.34, 0.13]]) add(b, 'crag', m, [q, y, z], [r, r * 0.6, r])
+    for (const k of [-1, 1]) {
+      const s = k > 0 == (x == 1) ? 1.35 : 0.95, w = group(b, k * 0.86, 0.5, 0.36); chain(b, m, [[k * 0.55, 0.45, 0.2], [k * 0.86, 0.5, 0.38]], 0.12, 0.12, 'pole'); w.scale.setScalar(s); w.rotation.y = -k * 0.5; add(w, 'ball', m, [0, 0, 0.16], [0.22, 0.19, 0.28]); chain(w, m, [[k * 0.09, 0, 0.34], [k * 0.17, 0, 0.55], [k * 0.05, 0, 0.74]], 0.12, 0.08); chain(w, pale, [[-k * 0.09, 0, 0.34], [-k * 0.1, 0, 0.62]], 0.08, 0.06)
+      chain(p.head, m, [[k * 0.18, -0.45, 0.32], [k * 0.22, 0, 0.42]], 0.07, 0.06, 'pole'); for (const z of [-0.32, 0.02]) { const l = group(b, k * 0.55, 0.42, z); chain(l, m, [[0, 0, 0], [k * 0.42, 0.1, z * 0.3], [k * 0.62, -0.42, z * 0.5]], 0.09, 0.07); p.legs.push(l) } }
+    if (x == 2) for (let i = 0; i < 5; i++) tuft(b, shine('#8fe3f0', 0.6), [Math.sin(i * 1.3) * 0.12, 0.95, Math.cos(i * 1.3) * 0.12 - 0.1], [Math.sin(i * 1.3) * 0.6, 1, Math.cos(i * 1.3) * 0.6], 0.1, i ? 0.35 : 0.55) // crystals on its back
   },
   (p, b, m, x) => { // toadstool
-    add(b, 'pole', '#f0dfc4', [0, 0.5, 0], [0.5, 0.95, 0.46]); add(p.head, 'dome', m, [0, 0.16, 0], [0.95, x == 1 ? 1.1 : 0.62, 0.95])
-    for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5; add(p.head, 'ball', '#fff4dd', [Math.sin(a) * 0.62, x == 1 ? 0.95 : 0.6, Math.cos(a) * 0.62], [0.15, 0.1, 0.15]) } if (x == 2) { add(b, 'pole', '#f0dfc4', [0.62, 0.22, 0.1], [0.14, 0.4, 0.14]); add(b, 'dome', m, [0.62, 0.38, 0.1], [0.32, 0.26, 0.32]) }
+    const stem = mat('#f0dfc4'), gill = mat('#dcb98a'), spot = mat('#fff4dd'), tall = x == 1 ? 1.2 : 0.75, W = x == 1 ? 0.82 : 1; add(b, 'pole', stem, [0, 0.48, 0], [0.5, 0.95, 0.46]); add(b, 'ball', stem, [0, 0.26, 0], [0.52, 0.2, 0.47]); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; tuft(b, i % 2 ? spot : gill, [Math.sin(a) * 0.38, 0.4, Math.cos(a) * 0.35], [Math.sin(a) * 0.7, -1, Math.cos(a) * 0.7], 0.14, 0.26) }
+    const c = group(p.head, 0, 0.24, -0.03); c.rotation.x = -0.1; add(c, 'cap', m, [0, 0, 0], [W, tall, W * 0.96]); add(c, 'cone', gill, [0, 0, 0], [W * 0.88, 0.24, W * 0.85], [Math.PI, 0, 0]); for (const [a, y, r] of [[0.45, 0.36, 0.16], [-0.6, 0.55, 0.14], [1.7, 0.45, 0.16], [2.8, 0.5, 0.16], [-1.8, 0.35, 0.15], [-0.1, 0.8, 0.1], [-0.25, 0.16, 0.08]]) { const R = capR(y); add(c, 'ball', spot, [Math.sin(a) * R * W, y * tall, Math.cos(a) * R * W * 0.96], [r, r * 0.85, r * 0.35], [-0.6 * Math.cos(a), a, 0]) }
+    for (const k of [-1, 1]) chain(b, stem, [[k * 0.4, 0.5, 0.05], [k * 0.66, 0.38, 0.16], [k * 0.72, 0.52, 0.32]], 0.08, 0.06, 'pole'); if (x == 2) for (const [X, z, r] of [[0.6, -0.2, 0.26], [-0.55, -0.25, 0.2]]) { add(b, 'pole', stem, [X, 0.16, z], [r * 0.4, 0.34, r * 0.4]); add(b, 'cap', m, [X, 0.3, z], [r, r * 0.85, r]) }
   },
   (p, b, m, x) => { // penguin
-    add(b, 'ball', m, [0, 0.72, 0], [0.56, 0.72, 0.52]); add(b, 'ball', '#f4fbff', [0, 0.6, 0.2], [0.42, 0.55, 0.38]); add(p.head, 'cone', '#f2a03d', [0, -0.14, 0.68], [0.11, 0.32, 0.09], [1.57, 0, 0])
-    for (const k of [-1, 1]) add(b, 'ball', m, [k * 0.58, 0.65, 0], [0.12, 0.42, 0.25], [0, 0, k * 0.45]); if (x == 1) add(p.head, 'hoop', '#c8553d', [0, -0.32, 0.05], [0.5, 0.48, 0.9], [1.57, 0, 0]); if (x == 2) for (const k of [-1, 0, 1]) add(p.head, 'cone', shine('#a9e4ff', 0.4), [k * 0.18, 0.75, 0], [0.09, 0.45, 0.09], [0, 0, -k * 0.4])
+    const snow = mat('#f4fbff'), beak = mat('#f2a03d'), ice = shine('#a9e4ff', 0.4); add(b, 'ball', m, [0, 0.62, -0.02], [0.58, 0.58, 0.54]); add(b, 'ball', m, [0, 0.98, 0], [0.48, 0.44, 0.45]); add(b, 'ball', snow, [0, 0.55, 0.17], [0.44, 0.48, 0.42]); for (const k of [-1, 1]) add(p.head, 'ball', snow, [k * 0.19, -0.02, 0.3], [0.23, 0.24, 0.17])
+    add(p.head, 'cone', beak, [0, -0.12, 0.6], [0.12, 0.34, 0.09], [1.65, 0, 0]); add(p.head, 'cone', beak, [0, -0.2, 0.54], [0.08, 0.2, 0.05], [1.75, 0, 0]); for (let i = 0; i < 3; i++) tuft(b, m, [(i - 1) * 0.12, 0.35, -0.45], [(i - 1) * 0.3, -0.25, -1], 0.12, 0.34); for (const k of [-1, 1]) { tuft(b, m, [k * 0.48, 0.92, 0], [k * 0.75, -1, 0.05], 0.16, 0.72, 'flame'); for (let i = 0; i < 2; i++) tuft(p.head, i ? '#ffd36b' : m, [k * 0.26, 0.24, 0.2], [k * (0.8 - i * 0.2), 0.45 + i * 0.2, -0.7], 0.07, 0.42) }
+    if (x == 1) { add(b, 'hoop', '#c8553d', [0, 0.72, 0.03], [0.5, 0.48, 1.1], [1.57, 0, 0]); tuft(b, '#c8553d', [0.24, 0.72, 0.46], [0.15, -1, 0.25], 0.12, 0.42, 'petal') } if (x == 2) for (let i = 0; i < 5; i++) tuft(p.head, ice, [(i - 2) * 0.13, 0.46 - Math.abs(i - 2) * 0.05, -0.05], [(i - 2) * 0.3, 1, -0.2], 0.08, 0.45 - Math.abs(i - 2) * 0.07)
   },
   (p, b, m, x) => { // cloud with wings
-    const fluff = mat('#f6f2ff', 0.12); for (const [q, y, z, r] of [[0, 0.75, 0, 0.55], [-0.45, 0.6, 0, 0.38], [0.45, 0.6, 0, 0.38], [0, 0.55, -0.35, 0.4], [0.18, 1.1, -0.1, 0.32]]) add(b, 'ball', fluff, [q, y, z], r)
-    for (const k of [-1, 1]) { const w = wing(b, k, '#ffffff', m, 0.4); w.position.set(k * 0.5, 0.75, -0.15); p.wings.push(w) } if (x) for (const r of [0, 1.05, -1.05]) add(p.head, 'ball', m, [0, 0.85, 0], [0.07, 0.24, 0.07], [0, 0, r]); if (x == 2) add(p.head, 'hoop', m, [0, 0.62, 0], [0.32, 0.32, 0.32], [1.57, 0, 0])
+    const fluff = mat('#f6f2ff', 0.12), under = mat('#cfc8ea', 0.1); for (const [q, y, z, r] of [[0, 0.78, 0, 0.52], [-0.42, 0.62, 0.05, 0.34], [0.42, 0.62, 0.05, 0.34], [-0.2, 0.6, -0.34, 0.36], [0.24, 0.6, -0.32, 0.34], [0.2, 1.16, -0.08, 0.3], [-0.2, 1.12, -0.12, 0.26], [0.03, 1.36, -0.12, 0.19]]) add(b, 'ball', fluff, [q, y, z], r); for (const [q, z, r] of [[0, 0.1, 0.4], [-0.38, 0, 0.27], [0.38, 0, 0.27], [0, -0.32, 0.3]]) add(b, 'ball', under, [q, 0.46, z], [r, r * 0.7, r])
+    for (let i = 0; i < 3; i++) tuft(b, under, [(i - 1) * 0.12, 0.32 - i * 0.02, -0.1 - i * 0.08], [(i - 1) * 0.35, -1, -0.5], 0.17, 0.42, 'flame'); for (const k of [-1, 1]) { const w = plumes(b, k, mat('#ffffff', 0.1), m, 0.5); w.position.set(k * 0.4, 0.75, -0.2); p.wings.push(w); add(p.head, 'ball', '#f7b9c4', [k * 0.36, -0.16, 0.36], [0.09, 0.06, 0.05]) }
+    if (x == 1) { const g = group(p.head, 0, 0.86, -0.05); add(g, 'hoop', shine('#ffe08a', 0.8), [0, 0, 0], [0.32, 0.32, 0.4], [1.35, 0, 0]) } if (x == 2) chain(p.head, shine('#ffe08a', 0.9), [[0, -0.6, 0.2], [0.14, -0.72, 0.2], [0.02, -0.76, 0.2], [0.12, -1, 0.2]], 0.07, 0.06)
   },
   (p, b, m, x) => { // little shadow knight
-    const robe = mat('#3d3860'); add(b, 'cone', robe, [0, 0.62, 0], [0.72, 1.35, 0.66]); add(p.head, 'ball', robe, [0, 0.05, 0.1], 0.44); add(p.head, 'dome', gold(), [0, 0.16, 0.08], [0.5, 0.45, 0.5]); add(p.head, 'cone', m, [0, 0.8, 0], [0.13, 0.5, 0.2], [-0.3, 0, 0])
-    if (x) { add(b, 'tube', '#6b4a30', [0.68, 0.75, 0.25], [0.045, 1.6, 0.045]); add(b, 'cone', gold(), [0.68, 1.7, 0.25], [0.13, 0.4, 0.06]) } if (x == 2) add(b, 'tube', m, [-0.55, 0.65, 0.35], [0.34, 0.09, 0.34], [1.57, 0, 0])
+    const robe = mat('#4a4472'), deep = mat('#2f2b4c'), dark = mat('#1b1830'); add(b, 'cone', robe, [0, 0.66, 0], [0.58, 1.25, 0.52]); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; tuft(b, i % 2 ? robe : deep, [Math.sin(a) * 0.45, 0.32, Math.cos(a) * 0.4], [Math.sin(a) * 0.45, -1, Math.cos(a) * 0.45], 0.17, 0.3 + (i % 3) * 0.05) }
+    add(b, 'cape', m, [0, 0.98, -0.02], [0.44, 0.27, 0.46]); add(b, 'hoop', gold(), [0, 0.52, 0], [0.4, 0.36, 0.7], [1.57, 0, 0]); for (const k of [-1, 1]) { add(b, 'dome', gold(), [k * 0.38, 0.78, 0.02], [0.2, 0.17, 0.2], [0, 0, -k * 0.35]); chain(b, robe, [[k * 0.4, 0.78, 0.04], [k * 0.52, 0.52, 0.12], [k * 0.5, 0.48, 0.34]], 0.12, 0.1, 'pole'); add(b, 'ball', gold(), [k * 0.5, 0.48, 0.38], 0.1) }
+    add(p.head, 'ball', dark, [0, 0.02, 0.08], [0.42, 0.42, 0.4]); add(p.head, 'dome', gold(), [0, 0.12, 0.04], [0.47, 0.44, 0.47]); add(p.head, 'hoop', gold(), [0, 0.13, 0.04], [0.48, 0.48, 0.7], [1.57, 0, 0]); add(p.head, 'box', gold(), [0, 0.02, 0.51], [0.07, 0.3, 0.05]); for (const k of [-1, 1]) add(p.head, 'cone', gold(), [k * 0.38, -0.1, 0.14], [0.13, 0.46, 0.2], [Math.PI, 0, 0]); for (let i = 0; i < 4; i++) tuft(p.head, m, [0, 0.54 - i * i * 0.02, 0.1 - i * 0.12], [0, 1, -0.4 - i * 0.4], 0.24, 0.52 - i * 0.03, 'flame')
+    if (x) { add(b, 'tube', '#6b4a30', [0.5, 0.78, 0.42], [0.04, 1.5, 0.04]); add(b, 'cone', gold(), [0.5, 1.68, 0.42], [0.11, 0.36, 0.06]); tuft(b, m, [0.5, 1.44, 0.42], [0.8, -0.35, -0.3], 0.2, 0.42, 'petal') } if (x == 2) { add(b, 'tube', m, [-0.5, 0.5, 0.48], [0.32, 0.08, 0.32], [1.57, 0, 0]); add(b, 'hoop', gold(), [-0.5, 0.5, 0.52], [0.3, 0.3, 0.4]); add(b, 'ball', gold(), [-0.5, 0.5, 0.54], 0.09) }
   },
   (p, b, m, x) => { // living jar
-    add(b, 'ball', m, [0, 0.62, 0], [0.64, 0.58, 0.6]); add(b, 'tube', m, [0, 1.12, 0], [0.4, 0.22, 0.4]); add(b, 'hoop', '#e8d3a8', [0, 1.22, 0], [0.42, 0.42, 0.8], [1.57, 0, 0]); add(b, 'hoop', '#e8d3a8', [0, 0.38, 0], [0.56, 0.54, 0.5], [1.57, 0, 0])
-    for (const k of [-1, 1]) add(b, 'rock', '#8f9a80', [k * 0.74, 0.55, 0.12], [0.18, 0.3, 0.18]); if (x) add(b, 'dome', x == 1 ? '#6f8a4e' : '#c8553d', [0, 1.24, 0], [0.38, 0.22, 0.38])
+    const rim = mat('#e8d3a8'), arm = mat(ROOT), lid = mat(['#b8443c', '#4f7f95', '#c98f36'][x]); add(b, 'jar', m, [0, 0.14, 0], [1, 1, 0.96]); add(b, 'hoop', rim, [0, 1.34, 0], [0.45, 0.43, 0.7], [1.57, 0, 0]); add(b, 'tube', lid, [0, 1.33, 0], [0.4, 0.08, 0.385]); add(b, 'hoop', rim, [0, 1.38, 0], [0.24, 0.23, 0.3], [1.57, 0, 0]); add(b, 'ball', rim, [0, 1.38, 0], [0.09, 0.05, 0.09])
+    for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; add(b, 'hoop', rim, [Math.sin(a) * 0.615, 0.98, Math.cos(a) * 0.59], [0.07, 0.07, 0.25], [-0.5 * Math.cos(a), a, 0.5 * Math.sin(a)]) } add(b, 'hoop', rim, [0, 0.42, 0], [0.55, 0.53, 0.45], [1.57, 0, 0])
+    for (const k of [-1, 1]) { add(b, 'hoop', rim, [k * 0.56, 1.14, 0], [0.15, 0.15, 0.4], [0, 0, 0]); chain(b, arm, [[k * 0.58, 0.86, 0], [k * 0.86, 0.66, 0.1], [k * 0.78, 0.4, 0.38]], 0.14, 0.13, 'pole'); add(b, 'crag', arm, [k * 0.87, 0.66, 0.1], 0.15); add(b, 'crag', arm, [k * 0.77, 0.37, 0.42], [0.17, 0.15, 0.17]); for (let i = -1; i < 2; i++) tuft(b, arm, [k * 0.77 + i * 0.08, 0.35, 0.5], [i * 0.3, -0.3, 1], 0.05, 0.2) } if (x == 1) for (let i = 0; i < 7; i++) tuft(b, MOSS, [Math.sin(i * 0.8 + 2) * 0.42, 1.28, Math.cos(i * 0.8 + 2) * 0.4], [Math.sin(i * 0.8 + 2) * 0.4, -1, Math.cos(i * 0.8 + 2) * 0.4], 0.12, 0.35 + (i % 2) * 0.1)
   },
   (p, b, m, x) => { // jellyfish spirit
-    const soft = shine(m.color.getStyle(), 0.45); add(b, 'dome', soft, [0, 0.75, 0], [0.72, 0.7, 0.72]); add(b, 'ball', soft, [0, 0.76, 0], [0.7, 0.16, 0.7])
-    for (let i = 0; i < 5; i++) { const a = i * 1.257, l = group(b, Math.sin(a) * 0.4, 0.7, Math.cos(a) * 0.4); add(l, 'pole', soft, [0, -0.35, 0], [0.07, 0.6 + (i % 2) * 0.2, 0.07]); p.legs.push(l) } if (x) b.add(Object.assign(glow('#cfe8ff', 1.8, 0.35), { name: 'light' })); b.position.y = 0.45
+    const c = m.color.getStyle(), soft = shine(c, 0.4), lit = shine('#e4f6ff', 0.6); add(b, 'cap', soft, [0, 0.72, 0], [0.74, 0.74, 0.72]); add(b, 'cone', lit, [0, 0.72, 0], [0.62, 0.24, 0.6], [Math.PI, 0, 0]); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; tuft(b, i % 2 ? lit : soft, [Math.sin(a) * 0.68, 0.7, Math.cos(a) * 0.66], [Math.sin(a) * 0.3, -1, Math.cos(a) * 0.3], 0.1, 0.24) } for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.6; add(b, 'ball', lit, [Math.sin(a) * 0.42, 1.24, Math.cos(a) * 0.4], [0.09, 0.05, 0.09]) }
+    for (let i = 0; i < 6; i++) { const a = i * 1.047 + 0.3, s = Math.sin(a), q = Math.cos(a), l = group(b, s * 0.3, 0.66, q * 0.3), n = 0.8 + (i % 2) * 0.25; chain(l, i % 2 ? lit : soft, [[0, 0, 0], [s * 0.1, -0.22 * n, q * 0.1], [s * 0.08, -0.45 * n, q * 0.08], [s * 0.15, -0.68 * n, q * 0.15], [s * 0.3, -0.9 * n, q * 0.3]], 0.085, 0.05); p.legs.push(l) } if (x) { const g = glow('#cfe8ff', 1.8, 0.3); g.position.y = 0.75; b.add(g) } b.position.y = 0.45
   },
   (p, b, m, x) => { // flower sprout
-    add(b, 'pole', '#6f9a55', [0, 0.4, 0], [0.22, 0.8, 0.22]); add(p.head, 'ball', '#ffe6a0', [0, 0.05, 0.12], [0.46, 0.46, 0.34]); const n = 6 + x * 2; for (let i = 0; i < n; i++) { const a = i / n * 6.283; add(p.head, 'ball', m, [Math.sin(a) * 0.6, 0.05 + Math.cos(a) * 0.6, 0], [0.24, 0.4, 0.1], [0, 0, -a]) }
-    for (const k of [-1, 1]) add(b, 'ball', '#86b562', [k * 0.4, 0.4, 0], [0.36, 0.08, 0.2], [0, 0, k * 0.5])
+    const stem = mat('#6f9a55'), leaf = mat('#86b562'), root = mat(ROOT), pale = mat('#ffe6a0'), inner = mat(new T.Color(m.color).lerp(new T.Color('#ffffff'), 0.45).getStyle(), 0.18); chain(b, stem, [[0, 0.12, 0], [0.05, 0.45, -0.04], [0, 0.95, 0]], 0.17, 0.13, 'pole'); add(b, 'ball', stem, [0, 0.2, 0], [0.24, 0.2, 0.24]); add(p.head, 'ball', pale, [0, 0.05, 0.12], [0.42, 0.42, 0.3]); add(p.head, 'ball', stem, [0, 0.05, -0.12], [0.3, 0.3, 0.2])
+    const n = 5 + x; for (let i = 0; i < n * 2; i++) { const a = i / n * 3.1416, far = i % 2; tuft(p.head, far ? m : inner, [Math.sin(a) * 0.2, 0.05 + Math.cos(a) * 0.2, far ? -0.08 : 0], [Math.sin(a), Math.cos(a), far ? 0.12 : 0.3], far ? 0.62 : 0.5, far ? 0.88 : 0.66, 'petal') } for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; add(p.head, 'ball', '#e8a93c', [Math.sin(a) * 0.37, 0.05 + Math.cos(a) * 0.37, 0.27], 0.05) }
+    for (const k of [-1, 1]) { tuft(b, leaf, [k * 0.1, 0.42, 0], [k, 0.45, 0.35], 0.4, 0.72, 'petal'); tuft(b, leaf, [k * 0.08, 0.28, -0.05], [k * 0.9, 0.1, -0.6], 0.32, 0.55, 'petal'); const l = group(b, k * 0.12, 0.2); for (const [q, z] of [[0.9, 0.5], [0.3, 1], [0.8, -0.5]]) chain(l, root, [[0, 0, 0], [k * q * 0.22, -0.04, z * 0.22], [k * q * 0.36, -0.19, z * 0.36]], 0.09, 0.06); p.legs.push(l) }
   },
   (p, b, m, x) => { // walking bell-house
-    add(b, 'box', m, [0, 0.8, 0], [0.95, 0.75, 0.85]); add(b, 'cone', '#f4fbff', [0, 1.45, 0], [0.85, 0.6, 0.8]); for (const k of [-1, 1]) for (const z of [-1, 1]) { const l = group(b, k * 0.33, 0.45, z * 0.28); add(l, 'pole', m, [0, -0.2, 0], [0.13, 0.45, 0.13]); p.legs.push(l) }
-    p.tail = group(b, 0, 0.45, 0); add(p.tail, 'cone', gold(), [0, -0.12, 0], [0.24, 0.35, 0.24]); if (x) add(b, 'box', '#6b4a30', [x == 1 ? 0.3 : -0.3, 1.5, 0], [0.2, 0.6, 0.2])
+    const trim = mat('#c9ced6'), roof = mat('#5f7f8f'), dark = mat('#3a4250'), moss = mat(MOSS); add(b, 'box', m, [0, 0.88, 0], [0.86, 0.7, 0.74]); add(b, 'box', trim, [0, 0.52, 0], [1.08, 0.14, 0.96]); add(b, 'box', trim, [0, 1.25, 0], [1.04, 0.11, 0.92]); for (const q of [-1, 1]) for (const z of [-1, 1]) { add(b, 'tube', trim, [q * 0.44, 0.88, z * 0.38], [0.075, 0.68, 0.075]); add(b, 'cone', trim, [q * 0.47, 1.46, z * 0.41], [0.075, 0.34, 0.075]) }
+    add(b, 'cone', roof, [0, 1.52, 0], [0.62, 0.46, 0.56], [0, 0.45, 0]); add(b, 'cone', roof, [0, 1.76, 0], [0.4, 0.42, 0.37], [0, 0.45, 0]); add(b, 'ball', gold(), [0, 2, 0], 0.07); for (const q of [-1, 1]) { add(b, 'box', dark, [q * 0.435, 0.88, 0], [0.03, 0.4, 0.26]); add(b, 'box', dark, [q * 0.17, 0.88, -0.38], [0.18, 0.42, 0.03]) } for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283, S = Math.sin(a), C = Math.cos(a), f = 1 / Math.max(Math.abs(S), Math.abs(C)); tuft(b, moss, [S * f * 0.52, 0.5, C * f * 0.46], [S * 0.2, -1, C * 0.2], 0.11, 0.2 + (i * 5 % 4) * 0.06) }
+    for (const k of [-1, 1]) for (const z of [-1, 1]) { const l = group(b, k * 0.36, 0.46, z * 0.3); add(l, 'crag', trim, [0, -0.12, 0], [0.15, 0.2, 0.16]); add(l, 'crag', trim, [0, -0.36, 0.04], [0.19, 0.12, 0.22], [1, 0, k]); p.legs.push(l) }
+    p.tail = group(b, 0, 0.45, 0); add(p.tail, 'jar', gold(), [0, 0.02, 0], [0.32, -0.28, 0.32]); add(p.tail, 'ball', dark, [0, -0.3, 0], 0.07); if (x) { add(b, 'box', trim, [x == 1 ? 0.3 : -0.3, 1.62, -0.12], [0.18, 0.5, 0.18]); add(b, 'box', dark, [x == 1 ? 0.3 : -0.3, 1.88, -0.12], [0.24, 0.07, 0.24]) }
   },
   (p, b, m, x) => { // scholar with a great big stone head
-    add(b, 'cone', m, [0, 0.45, 0], [0.55, 0.95, 0.5]); add(p.head, 'rock', '#d9d3c4', [0, 0.1, 0], [0.62, 0.66, 0.56]); for (let i = 0; i < 5; i++) add(p.head, 'ball', x == 1 ? '#b0a894' : '#efe9da', [(i - 2) * 0.24, 0.6 - Math.abs(i - 2) * 0.1, 0.12], 0.19); add(p.head, 'cone', '#b0a894', [0, -0.08, 0.6], [0.09, 0.3, 0.1])
-    add(b, 'tube', '#6b4a30', [0.62, 0.65, 0.2], [0.045, 1.3, 0.045]); add(b, 'rock', shine('#6fc4ff', 1), [0.62, 1.4, 0.2], x == 2 ? 0.24 : 0.16)
+    const stone = mat('#d9d3c4'), old = mat('#b0a894'), red = mat('#a83f3a'), lit = shine('#6fc4ff', 0.8), wood = mat('#6b4a30'); add(b, 'pole', m, [0, 0.44, 0], [0.44, 0.88, 0.4]); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; tuft(b, i % 3 ? m : red, [Math.sin(a) * 0.4, 0.3, Math.cos(a) * 0.36], [Math.sin(a) * 0.3, -1, Math.cos(a) * 0.3], 0.16, 0.3) } add(b, 'hoop', gold(), [0, 0.5, 0], [0.39, 0.36, 0.5], [1.57, 0, 0])
+    for (const k of [-1, 1]) { add(b, 'box', red, [k * 0.16, 0.42, 0.37 - 0.02], [0.13, 0.72, 0.06], [-0.13, 0, k * 0.06]); chain(b, m, [[k * 0.28, 0.76, 0], [k * 0.52, 0.56, 0.12], [k * 0.56, 0.58, 0.32]], 0.13, 0.15, 'pole'); add(b, 'ball', '#e8c8a0', [k * 0.57, 0.58, 0.4], 0.08) }
+    add(p.head, 'ball', stone, [0, 0.08, 0], [0.54, 0.58, 0.5]); add(p.head, 'crag', stone, [0, -0.3, 0.12], [0.36, 0.24, 0.36]); add(p.head, 'cone', old, [0, 0, 0.54], [0.1, 0.32, 0.12]); add(p.head, 'box', old, [0, -0.27, 0.47], [0.24, 0.05, 0.06]); for (const k of [-1, 1]) { add(p.head, 'box', old, [k * 0.22, 0.2, 0.47], [0.28, 0.07, 0.1], [0, k * 0.35, k * 0.12]); add(p.head, 'ball', old, [k * 0.54, 0, -0.02], [0.07, 0.15, 0.11]) }
+    if (x == 2) for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; tuft(p.head, i % 2 ? lit : stone, [Math.sin(a) * 0.32, 0.52, Math.cos(a) * 0.3], [Math.sin(a) * 0.4, 1, Math.cos(a) * 0.4], 0.12, i % 2 ? 0.38 : 0.24) } else for (let i = 0; i < 16; i++) { const a = i / 8 * 6.283, up = i > 7; add(p.head, 'ball', (i % 3 ? stone : old), [Math.sin(a) * (up ? 0.25 : 0.42), up ? 0.64 : 0.46, Math.cos(a) * (up ? 0.23 : 0.38)], 0.17) } if (x == 1) for (let i = 0; i < 5; i++) tuft(p.head, old, [(i - 2) * 0.1, -0.4, 0.32], [(i - 2) * 0.15, -1, 0.15], 0.1, 0.42 - Math.abs(i - 2) * 0.07)
+    add(b, 'tube', wood, [0.57, 0.68, 0.42], [0.04, 1.34, 0.04]); for (let i = 0; i < 4; i++) tuft(b, lit, [0.57, 1.36, 0.42], [Math.sin(i * 1.57) * (i ? 0.6 : 0), 1, Math.cos(i * 1.57) * (i ? 0.6 : 0)], 0.08, i ? 0.22 : 0.36); for (const k of [-1, 1]) tuft(b, gold(), [0.57, 1.3, 0.42], [k, 0.5, 0], 0.05, 0.22)
   },
-  (p, b, m, x) => { // imp with a round stone head
-    add(b, 'ball', m, [0, 0.42, 0], [0.4, 0.42, 0.36]); add(p.head, 'ball', m, [0, 0.1, 0], [0.62, 0.52, 0.52]); for (const k of [-1, 1]) { add(p.head, 'cone', m, [k * 0.72, 0.22, 0], [0.17, 0.55, 0.1], [0, 0, -k * 1.1]); add(b, 'ball', m, [k * 0.45, 0.42, 0.15], [0.13, 0.28, 0.13], [0, 0, k * 0.5]) }
-    p.tail = group(b, 0, 0.3, -0.3); add(p.tail, 'cone', m, [0, 0.1, -0.3], [0.09, 0.7, 0.09], [-1.1, 0, 0]); if (x) add(p.head, 'hoop', gold(), [0, 0.34, 0], [0.55, 0.46, 0.7], [1.57, 0, 0])
+  (p, b, m, x) => { // imp with a stone cat's head
+    const pale = mat(new T.Color(m.color).lerp(new T.Color('#ffffff'), 0.3).getStyle()), fang = mat('#f3e6c8'); add(b, 'crag', m, [0, 0.5, -0.04], [0.32, 0.36, 0.28]); add(b, 'crag', pale, [0, 0.44, 0.12], [0.22, 0.25, 0.18]); for (let i = 0; i < 4; i++) tuft(b, m, [0, 0.78 - i * 0.14, -0.26], [0, 0.6, -1], 0.08, 0.24)
+    add(p.head, 'crag', m, [0, 0.08, 0], [0.54, 0.44, 0.46]); add(p.head, 'crag', pale, [0, -0.17, 0.32], [0.3, 0.17, 0.24]); add(p.head, 'crag', m, [0, 0.27, 0.32], [0.46, 0.09, 0.18]); add(p.head, 'ball', '#2b2630', [0, -0.08, 0.55], [0.08, 0.055, 0.05]); add(p.head, 'box', '#2b2630', [0, -0.24, 0.5], [0.34, 0.035, 0.08])
+    for (const k of [-1, 1]) { tuft(p.head, m, [k * 0.34, 0.24, -0.05], [k * 0.5, 1, -0.1], 0.19, 0.66); tuft(p.head, pale, [k * 0.35, 0.28, 0.06], [k * 0.5, 1, -0.08], 0.11, 0.46); for (const [q, up] of [[0.13, -1], [0.21, 1]]) tuft(p.head, fang, [k * q, -0.24, 0.52], [0, up, 0.1], 0.04, 0.16); chain(b, m, [[k * 0.26, 0.7, 0], [k * 0.52, 0.5, 0.06], [k * 0.46, 0.34, 0.32]], 0.1, 0.09, 'pole'); for (let i = -1; i < 2; i++) tuft(b, fang, [k * 0.46 + i * 0.06, 0.32, 0.32], [i * 0.4, -0.5, 1], 0.035, 0.17) }
+    p.tail = group(b, 0, 0.35, -0.25); chain(p.tail, m, [[0, 0, 0], [0, -0.05, -0.35], [0, 0.2, -0.62], [0, 0.55, -0.6]], 0.08, 0.05); tuft(p.tail, pale, [0, 0.46, -0.6], [0, 1, 0.1], 0.2, 0.3, 'petal'); if (x) add(p.head, 'hoop', gold(), [0, 0.32, 0], [0.46, 0.4, 0.7], [1.57, 0, 0]); if (x == 2) { add(b, 'tube', '#6b4a30', [0.46, 0.6, 0.38], [0.035, 1.1, 0.035]); for (const k of [-1, 0, 1]) add(b, 'cone', gold(), [0.46 + k * 0.1, 1.28 + (k ? 0 : 0.05), 0.38], [0.035, 0.28, 0.035]); add(b, 'box', gold(), [0.46, 1.14, 0.38], [0.27, 0.05, 0.05]) }
   },
 ]
-// per family: how high the head sits, how far out and apart the eyes are, where a hat goes, and whether it needs feet
-const FIT = [[0.85, 0.5, 0.22, 0.5, 1], [1.05, 0.4, 0.22, 0.18, 0], [0.55, 0.46, 0.22, 0.8, 1], [0.85, 0.44, 0.22, 0.55, 1], [0.85, 0.5, 0.22, 0.55, 0], [0.85, 0.5, 0.17, 0.55, 0], [0.7, 0.55, 0.22, 0.6, 1], [0.95, 0.62, 0.22, 0.5, 0], [1.05, 0.4, 0.17, 0.62, 1], [0.85, 0.42, 0.24, 0.85, 0], [1.05, 0.5, 0.24, 0.72, 0], [0.95, 0.46, 0.24, 0.55, 1]]
+// per family: how high the head sits, how far out and apart the eyes are, where a hat goes, and the colour of its feet (0: it needs none)
+const FIT = [[0.82, 0.5, 0.21, 0.5, '#7f8578'], [1.0, 0.5, 0.22, 0.12, 0], [0.55, 0.45, 0.2, 0.92, '#dcb98a'], [1.02, 0.42, 0.19, 0.42, '#f2a03d'], [0.85, 0.48, 0.2, 0.62, 0], [0.98, 0.44, 0.17, 0.55, 0], [0.76, 0.64, 0.22, 0.66, ROOT], [0.98, 0.66, 0.22, 0.46, 0], [1.05, 0.4, 0.17, 0.5, 0], [0.9, 0.4, 0.19, 1.05, 0], [1.12, 0.47, 0.21, 0.7, ROOT], [1.0, 0.43, 0.21, 0.42, '#5a5560']]
 const EXTRA = [ // worn on the head, whatever the family
   () => {}, () => {},
-  h => { for (const k of [-1, 1]) add(h, 'cone', '#efe0c0', [k * 0.3, 0.08, 0], [0.09, 0.42, 0.09], [0, 0, -k * 0.5]) },
-  h => { add(h, 'dome', '#8b98a0', [0, -0.18, 0], [0.5, 0.42, 0.5]); add(h, 'cone', '#c8553d', [0, 0.35, 0], [0.09, 0.4, 0.16]) },
-  h => { add(h, 'cone', '#5f6fb8', [0, 0.25, 0], [0.4, 0.8, 0.4], [0, 0, 0.15]); add(h, 'tube', '#5f6fb8', [0, -0.08, 0], [0.62, 0.05, 0.62]) },
-  h => { add(h, 'tube', '#f0e6d0', [0, 0.05, 0], [0.09, 0.3, 0.09]); add(h, 'cone', shine('#ffb52e', 1), [0, 0.32, 0], [0.09, 0.28, 0.09]) },
-  h => { for (const k of [-1, 1]) add(h, 'ball', '#a9cf62', [k * 0.17, 0.2, 0], [0.2, 0.07, 0.12], [0, 0, k * 0.4]); add(h, 'tube', '#6f8a4e', [0, 0.05, 0], [0.04, 0.35, 0.04]) },
+  h => { for (const k of [-1, 1]) chain(h, '#efe0c0', [[k * 0.2, 0, 0], [k * 0.42, 0.08, 0], [k * 0.5, 0.36, 0.06]], 0.1, 0.07) },
+  h => { add(h, 'dome', '#8b98a0', [0, -0.16, 0], [0.48, 0.4, 0.48]); add(h, 'hoop', '#c9a24a', [0, -0.14, 0], [0.48, 0.48, 0.6], [1.57, 0, 0]); for (let i = 0; i < 3; i++) tuft(h, '#c8553d', [0, 0.22 - i * 0.03, 0.06 - i * 0.12], [0, 1, -0.4 - i * 0.4], 0.2, 0.42, 'flame') },
+  h => { const c = mat('#5f6fb8'); add(h, 'tube', c, [0, -0.04, 0], [0.6, 0.05, 0.56]); chain(h, c, [[0, -0.05, 0], [0.02, 0.32, -0.02], [0.1, 0.6, -0.08], [0.32, 0.76, -0.16]], 0.38, 0.13); add(h, 'hoop', gold(), [0, 0.05, 0], [0.36, 0.36, 0.6], [1.57, 0, 0]) },
+  h => { add(h, 'tube', '#f0e6d0', [0, 0.05, 0], [0.09, 0.3, 0.09]); add(h, 'ball', '#f0e6d0', [0.07, -0.05, 0.04], [0.05, 0.1, 0.05]); add(h, 'tube', gold(), [0, -0.1, 0], [0.18, 0.04, 0.18]); tuft(h, shine('#ffb52e', 1), [0, 0.18, 0], [0, 1, 0], 0.18, 0.32, 'flame') },
+  h => { chain(h, MOSS, [[0, -0.1, 0], [0.03, 0.2, 0]], 0.05, 0.05, 'pole'); for (const k of [-1, 1]) tuft(h, '#a9cf62', [0.03, 0.18, 0], [k, 0.6, 0.2], 0.26, 0.4, 'petal') },
 ]
 export function puff(r, look) {
   const p = base(), f = look.kind, [hy, ez, ex, top, feet] = FIT[f], b = group(p.body), m = mat(look.color || PUFF[f]); p.head = group(b, 0, hy)
   KIND[f](p, b, m, look.hat % 3); b.scale.set(look.wide * (f == 1 ? 0.8 : 1), look.tall, f == 1 ? 0.9 : 1)
-  if (look.eyes == 2) eyes(p.head, ex, 0, ez, ex * 0.62, look.glare); else for (const [x, y, q] of look.eyes == 1 ? [[0, 0, 0.23]] : [[-0.26, -0.03, 0.12], [0, 0.12, 0.13], [0.26, -0.03, 0.12]]) { add(p.head, 'ball', shine(look.glare), [x, y, ez], [q, q * 1.1, q * 0.6]); add(p.head, 'ball', '#17202b', [x, y, ez + q * 0.45], [q * 0.45, q * 0.6, q * 0.3]) }
-  if (feet) for (const k of [-1, 1]) { const l = group(b, k * 0.26, 0.2); add(l, 'ball', f == 3 ? '#f2a03d' : '#4c4038', [0, -0.1, 0.08], [0.18, 0.12, 0.25]); p.legs.push(l) }
+  if (look.eyes == 2) eyes(p.head, ex, 0, ez, ex * 0.62, look.glare); else for (const [x, y, q] of look.eyes == 1 ? [[0, 0, 0.23]] : [[-0.26, -0.03, 0.12], [0, 0.12, 0.13], [0.26, -0.03, 0.12]]) { add(p.head, 'ball', shine(look.glare), [x, y, ez], [q, q * 1.1, q * 0.6]); add(p.head, 'ball', mat('#17202b'), [x, y, ez + q * 0.45], [q * 0.45, q * 0.6, q * 0.3]) }
+  if (feet) for (const k of [-1, 1]) { const l = group(b, k * 0.26, 0.2); add(l, 'ball', feet, [0, -0.1, 0.08], [0.18, 0.12, 0.25]); for (const t of [-1, 0, 1]) add(l, 'ball', feet, [t * 0.1, -0.13, 0.3 - Math.abs(t) * 0.04], [0.07, 0.07, 0.09]); p.legs.push(l) }
   EXTRA[look.extra](group(p.head, 0, top))
   p.root.traverse(o => { if (o.isMesh) o.castShadow = false }); b.children.find(o => o.isMesh).castShadow = true // just the body: cheap shadows for big crowds
-  return p
+  return fuse(p)
 }
