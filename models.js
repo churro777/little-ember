@@ -288,6 +288,11 @@ const grate = (g, m, n = 1, gap = 0.26) => { for (let i = -n; i <= n; i++) { con
 export function portcullis() { // the gate knight's own gate, once it is out. Stands on its spikes
   const g = new T.Group(), iron = mat('#38434f'); grate(g, iron, 2, 0.22); add(g, 'box', '#8a5a34', [0, 1.46, 0], [1.3, 0.2, 0.2]); for (const x of [-0.5, 0, 0.5]) add(g, 'ball', gold(), [x, 1.46, 0.11], 0.06); fuse({ root: g, grow: [] }); return g
 }
+export function snowball() { // radius 1, lumpy, with bits of the road stuck in it
+  const g = new T.Group(), snow = mat('#f2f8fc', 0.08), blue = mat('#cfe3f0', 0.05), stone = mat('#7d8894'), twig = mat('#6b5444'); add(g, 'ball', snow, [0, 0, 0], 0.97)
+  for (let i = 0; i < 26; i++) { const y = 1 - (i + 0.5) / 13, r = Math.sqrt(1 - y * y), a = i * 2.4, n = [Math.sin(a) * r, y, Math.cos(a) * r], q = 0.2 + (i * 7 % 5) * 0.035; if (i % 9 == 4) tuft(g, twig, n.map(v => v * 0.85), n, 0.035, 0.5); else add(g, 'crag', i % 7 == 3 ? stone : i % 3 ? snow : blue, n.map(v => v * 0.86), i % 7 == 3 ? 0.15 : q, [i, i * 2, 0]) }
+  fuse({ root: g, grow: [] }); return g
+}
 export function bouncer() { // a mushroom as wide as a trampoline. top: squash it
   const g = new T.Group(), m = mat('#f2d9a6', 0.16), m2 = mat('#d3ae74', 0.12), red = mat('#c23f34'), dots = mat('#fff1d6'), top = g.top = group(g, 0, 0.75, 0)
   add(g, 'ball', m, [0, 0.15, 0], [0.8, 0.4, 0.8]); add(g, 'pole', m, [0, 0.5, 0], [0.52, 1.1, 0.52]); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; tuft(g, i % 2 ? dots : m2, [Math.sin(a) * 0.42, 0.72, Math.cos(a) * 0.42], [Math.sin(a), -0.8, Math.cos(a)], 0.2, 0.42) }
