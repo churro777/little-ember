@@ -246,13 +246,15 @@ function actHero(dt) {
   const rush = dt * (b?.st == 'hit' ? 8 : 1); hurt = max(0, hurt - rush); stag = max(0, stag - rush)
   const ow = hurt && b?.st != 'hit' ? DOWN - hurt : 0, flying = ow > 0 && ow < ROLL, sat = ow >= LIE && ow < SIT
   const walking = (m == 'walk' && !loading) || (e?.type == 'gap' && b?.st == 'hit'), sitting = m == 'camp' || m == 'go' || sat
-  hop = max(0, hop - dt); let y = hop ? sin(PI * hop / 0.45) * 0.55 : 0, fwd = 0, side = 0, spin = 0, twist = 0, armR = 0.1, turn = PI, wrist = 0, squash = 1
+  hop = max(0, hop - dt); let y = hop ? sin(PI * hop / 0.45) * 0.55 : 0, fwd = 0, side = 0, spin = 0, twist = 0, armR = 0.1, armL = walking ? sin(walked) * 0.6 : 0, elbow = walking ? 0.7 : 0.35, turn = PI, wrist = 0, squash = 1
   arcFx.visible = false; for (const o of bolts) o.visible = false
   if (walking) walked += dt * 11
   h.legs.forEach((l, i) => { l.rotation.x = sitting ? -1.35 : walking ? sin(walked + i * PI) * 0.6 : l.rotation.x * 0.85 })
+  h.legs.forEach((l, i) => lean(l.low, 'x', sitting ? 0.7 : walking ? max(0, -cos(walked + i * PI)) * 1.2 : y || flying ? 0.9 - i * 0.5 : 0, dt, 20)) // knees bend as a leg comes forward, and in the air
   h.body.position.y = sitting ? -0.24 : walking ? abs(sin(walked)) * 0.05 : sin(clock * 2) * 0.012
   if (b?.st == 'hit') {
     const q = clamp(b.t / b.dur), arc = sin(PI * q), lunge = (a, R) => { side = go * sin(a) * R; fwd = go * cos(a) * R; turn = PI - a }; let go = arc // go: how far along the way to the target
+    elbow = 1.1 * (1 - ease((q - 0.2) / 0.15)) * ease(q / 0.1); armL = 0.7 * arc // cocks its arm, then straightens it into the blow
     if (e.type == 'gap') { y = arc * 2; armR = -2.5 * arc }
     else if (b.blast) { armR = -2.9 * (1 - ease((q - 0.25) / 0.2)) - 0.4; y = arc * 0.5; twist = ease(q / 0.5) * 2 * PI }
     else {
@@ -281,14 +283,15 @@ function actHero(dt) {
   } else if (s.dash && m == 'walk') { spin = -ease(1 - s.dash / 0.45) * 2 * PI; hop = 0 }
   if (b?.st == 'ready' && (e.type == 'foe' || (s.pals && !boss.pals[0].wild))) turn = PI - (foe ? around(max(0, s.pals - 2), boss.pals.length) : around(e.row - 1, e.n)) // faces whoever is next
   if (m == 'win' || m == 'end') { y += abs(sin(clock * 2.6)) * 0.22; armR = -2.8; if (s.t > 3 && e?.type == 'boss') turn = PI + 0.9 * sin(clock * 0.4) }
+  if (m == 'win' || m == 'end') { elbow = 0.4 + 0.4 * sin(clock * 5.2); wrist = 2.7 } // weapon held high
   if (m == 'open') armR = -1.3 * sin(PI * clamp(s.t))
   const reel = sin(PI * stag / STAG); side -= sin(stagA) * reel * 0.6; fwd -= cos(stagA) * reel * 0.6; y += reel * 0.2 // a minion's nip: staggers away from it
   if (hurt) { const t = DOWN - hurt, q = clamp(t / ROLL); if (ow) y = 0; fwd -= BACK * (1 - (1 - q) ** 2) * (1 - ease((t - SIT) / (DOWN - SIT))); y += sin(PI * clamp(q / 0.45)) * 0.9 + sin(PI * clamp((q - 0.45) / 0.3)) * 0.35 + sin(PI * clamp((t - SIT) / (DOWN - SIT))) * 0.4 }
   if (ow && ow < SIT) armR = flying ? -2.6 : 0.5
-  h.head.rotation.y = 0; h.head.rotation.z = sat ? sin(ow * 6) * 0.25 : 0
+  const calm = !b || b.st == 'ready'; lean(h.head, 'y', calm && !walking && !ow ? sin(clock * 0.7) * 0.22 : 0, dt); lean(h.head, 'x', walking ? -0.05 : calm ? sin(clock * 1.1) * 0.05 : 0, dt); h.head.rotation.z = sat ? sin(ow * 6) * 0.25 : 0
   for (const o of h.eyes) o.scale.y = ow || stag ? 0.001 : 0.08; h.mouth.visible = !(h.ow.visible = !!(ow || stag))
   r.position.set(side, y, -s.d - fwd); r.rotation.x = cos(stagA) * reel * 0.45; r.rotation.z = sin(stagA) * reel * 0.45; r.rotation.y += (turn - r.rotation.y) * min(1, dt * (b?.st == 'hit' ? 16 : 6))
-  h.body.rotation.y = twist; h.body.rotation.x = spin * -1; if (spin) { h.body.position.z = 0; const c = 0.75; h.body.position.y = c - c * cos(spin); h.body.position.z = c * sin(spin) } else h.body.position.z = 0
+  h.body.rotation.y = twist + (walking ? sin(walked) * 0.14 : 0); h.body.rotation.x = spin * -1 + (walking && !spin ? 0.08 : 0); if (spin) { h.body.position.z = 0; const c = 0.75; h.body.position.y = c - c * cos(spin); h.body.position.z = c * sin(spin) } else h.body.position.z = 0
   h.body.rotation.z = 0; h.body.position.x = 0
   if (ow) {
     const lay = ease(ow / 0.2) * (1 - ease((ow - LIE) / 0.35)), wig = hop ? sin(hop * 28) * 0.14 : 0 // a press while down: wriggles
@@ -297,8 +300,8 @@ function actHero(dt) {
   }
   stars.visible = ow > ROLL; if (stars.visible) { r.updateMatrixWorld(true); h.head.getWorldPosition(stars.position); stars.position.y += (0.5 + 0.55 * ease((ow - LIE) / 0.35)) * heroSize; stars.rotation.y = clock * 3; stars.scale.setScalar(max(0.001, 1.5 * heroSize * ease((ow - ROLL) / 0.3) * (1 - ease((ow - SIT) / 0.35)))) }
   actDust(dt); rippled += dt; ripple.visible = rippled < 0.7; if (ripple.visible) { const k = rippled / 0.7, z = (0.6 + ease(k) * 3) * heroSize; ripple.scale.set(z, z, 3); ripple.material.opacity = 0.8 * (1 - k) }
-  h.body.scale.y = squash; lean(h.sword, 'x', wrist, dt, 16); const rest = b?.st != 'hit'; lean(h.held, 'x', rest ? -1.3 : -0.75, dt, 16); lean(h.held, 'y', rest ? -0.75 : 0, dt, 16); lean(h.held, 'z', rest && ['HAMMER', 'AXE', 'LOLLIPOP'].includes(s.weapon?.type) ? PI / 2 : 0, dt, 16) // carried out to the side, clear of the face, flat side showing
-  lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', flying ? -2.6 : walking ? sin(walked) * 0.5 : 0, dt)
+  h.body.scale.y = squash; lean(h.lowR, 'x', -elbow, dt, 16); lean(h.lowL, 'x', flying ? -0.2 : walking ? -0.8 : b?.st == 'hit' ? -0.9 : -0.4, dt); lean(h.sword, 'x', wrist + elbow, dt, 16); const rest = b?.st != 'hit'; lean(h.held, 'x', rest ? -1.3 : -0.75, dt, 16); lean(h.held, 'y', rest ? -0.75 : 0, dt, 16); lean(h.held, 'z', rest && ['HAMMER', 'AXE', 'LOLLIPOP'].includes(s.weapon?.type) ? PI / 2 : 0, dt, 16) // carried out to the side, clear of the face, flat side showing
+  lean(h.armR, 'x', armR, dt, 16); lean(h.armL, 'x', flying ? -2.6 : armL, dt)
   h.cape.rotation.x = 0.16 + (walking ? 0.28 : 0) + sin(clock * 2.2) * 0.07; h.ember.position.y = 1.55 + sin(clock * 1.7) * 0.12; h.ember.position.x = 0.65 + sin(clock * 0.9) * 0.08
 }
 // Minions spot the knight, come running each in their own way, bump into them, and go flying when bonked.
