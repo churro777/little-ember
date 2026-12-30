@@ -239,11 +239,11 @@ export function form(p, v, at, reach = 1, rim = '#ffffff') { // v: 0 round one, 
   for (const m of p.skins || []) { const { looks: L, u } = m.userData, i = Math.min(Math.floor(v), L.length - 1), f = v - Math.floor(v); u.uA.value.copy(L[i]); u.uB.value.copy(L[Math.min(i + 1, L.length - 1)]); u.uR.value = f ? f * reach : -9; if (f && at) { u.uAt.value.copy(at); u.uRim.value.set(rim) } }
   p.morph?.(v)
 }
-// How each big boss changes, for rounds two and three. at: where on the body it starts. shed: what breaks off. prop: a moon to swallow, a sword to draw. melt: runs into the ground, and grows out of it again. hunt: swallows the light, and circles in the dark. pack: breaks up into little shadows, which hatch from the moon as one. reveal: when the new name comes up. start: when.
+// How each big boss changes, for rounds two and three. at: where on the body it starts. shed: what breaks off. prop: a moon to swallow, a sword to draw. melt: runs into the ground, and grows out of it again. hunt: swallows the light, and circles in the dark. pack: breaks up into little shadows, which hatch from the moon as one. sneeze: eats something it should not have. reveal: when the new name comes up. start: when.
 export const CHANGE = {
   giant: [{ at: [0, 1.7, 1], rim: '#ffa030', shed: '#8f948c' }, { at: [0, 0, 0], rim: '#fff0a0', melt: 1, reveal: 6.3 }],
   wolf: [{ at: [0, 1.8, 1.2], rim: '#d8ecff', prop: 'moon', hunt: 1, reveal: 6.1 }, { at: [0, 2.5, -0.3], rim: '#ffffff', pack: 1, reveal: 6.2 }],
-  stag: [{ at: [0, 5.4, 1.5], rim: '#ffb52e' }, { at: [0, 0, 0.4], rim: '#fff0a0', shed: '#3a2622' }],
+  stag: [{ at: [0, 3.9, 2.4], rim: '#b4ff5a', sneeze: 1, reveal: 6.25 }, { at: [0, 0, 0.4], rim: '#fff0a0', shed: '#3a2622' }],
   dragon: [{ at: [0, 1.8, 1], rim: '#8fe6ff', shed: '#cdeefc' }, { at: [0, 1.6, -3.5], rim: '#ffffff', reach: 8.5 }],
   lion: [{ at: [0, 2.7, 1.3], rim: '#ffd050' }, { at: [0, 1.7, -1.8], rim: '#ffc890' }],
   king: [{ at: [0, 3, -0.6], rim: '#e58cff', shed: '#66629a' }, { at: [0, 2.9, 0.5], rim: '#fff0a0', prop: 'sword', start: 2 }],
@@ -267,6 +267,14 @@ export function lavaPool() { // a flat puddle one step wide, and the cracks that
   for (let i = 0; i < 9; i++) strip(0, 0, i / 9 * 6.283 + (i % 3) * 0.15, 0.035, 5 + i % 2)
   const c = g.cracks = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(v, 3)), new T.MeshBasicMaterial({ color: '#ffe08a', side: T.DoubleSide, toneMapped: false })); c.position.y = 0.11; g.add(c); return g
 }
+// a poisonous mushroom growing from pos towards dir: purple, with glowing green spots. r: how wide, h: how tall
+function toadstool(to, pos, dir, r, h) {
+  const g = group(to, ...pos), cap = mat('#7b2fb0', 0.22), spot = shine('#a4ff3e', 0.9); g.quaternion.setFromUnitVectors(UP, DIR.set(...dir).normalize())
+  add(g, 'pole', mat('#d8cbe6', 0.1), [0, h * 0.45, 0], [r * 0.32, h, r * 0.32]); add(g, 'cap', cap, [0, h * 0.86, 0], [r, r * 0.9, r]); add(g, 'cone', shine('#8fdc3c', 0.5), [0, h * 0.86, 0], [r * 0.88, r * 0.3, r * 0.88], [Math.PI, 0, 0])
+  for (let i = 0; i < 7; i++) { const a = i * 2.4 + 0.3, y = i ? 0.2 + (i * 5 % 7) * 0.09 : 0.93, R = i ? capR(y) : 0, q = r * (i % 2 ? 0.17 : 0.24); add(g, 'ball', spot, [Math.sin(a) * R * r, h * 0.86 + y * r * 0.9, Math.cos(a) * R * r], [q, q, q * 0.5], [-0.6 * Math.cos(a), a, 0]) }
+  return g
+}
+export const poisonShroom = () => { const g = new T.Group(); toadstool(g, [0, 0, 0], [0, 1, 0], 0.62, 0.85); g.traverse(o => { o.castShadow = o.receiveShadow = false }); fuse({ root: g, grow: [] }); const l = glow('#9dff4a', 2.6, 0.35); l.position.y = 0.9; g.add(l); return g }
 export function shadowWolf() { // a little one, faces +z. The first four children are its legs: front, front, back, back
   const g = new T.Group(), m = mat('#1c2468', 0.2), lit = shine('#6fc4ff', 0.75), pale = shine('#b8e6ff', 0.6)
   for (const z of [0.3, -0.34]) for (const k of [-1, 1]) { const l = group(g, k * 0.15, 0.68, z); add(l, 'pole', m, [0, -0.3, 0], [0.085, 0.66, 0.095]); add(l, 'ball', lit, [0, -0.62, 0.05], [0.09, 0.07, 0.13]) }
@@ -472,9 +480,9 @@ const MAKE = {
     p.hips = bend(b, [0, 2.3, -0.65], o => o.z < -0.75); const nk = bend(b, [0, 2.5, 0.7], o => o.z > 0.85 && o.y > 2.4); p.neck = [nk, bend(nk, [0, 0.55, 0.7], (o, w) => w == h)]; p.whip = whip(p.tail, [[0, 0.02, -0.35], [0, 0.12, -0.75], [0, 0.32, -1.12], [0, 0.62, -1.42]])
     return fuse(p)
   },
-  stag() { // a stag, then a beast of embers, then a walking golden tree
-    const m = skin(['#a8643a'], ['#5a352b', 0.12], ['#a9762f', 0.12]), m2 = skin(['#ecd3a8'], ['#ff7a22', 0.7], ['#ffd76a', 0.45]), back = skin(['#6f3f26'], ['#35201c', 0.08], ['#7a5230', 0.1]), hoof = skin(['#4a3322'], ['#ff9a2e', 0.8], ['#7a5230'])
-    const p = base(), b = p.body, horn = mat('#d8b878', 0.1), coal = mat('#2f2220'), bark = mat('#7a5230'), fire = [shine('#ff5a14', 0.8), shine('#ff9a26', 0.85), shine('#ffc84a', 0.8)], leaf = [shine('#e89a2a', 0.35), shine('#ffc84a', 0.4), shine('#d9731f', 0.3)]
+  stag() { // a stag, then a poisoned one with mushrooms all over it, then a walking golden tree
+    const m = skin(['#a8643a'], ['#4d3a63', 0.12], ['#a9762f', 0.12]), m2 = skin(['#ecd3a8'], ['#6da83c', 0.3], ['#ffd76a', 0.45]), back = skin(['#6f3f26'], ['#2f2342', 0.08], ['#7a5230', 0.1]), hoof = skin(['#4a3322'], ['#8fe63a', 0.7], ['#7a5230'])
+    const p = base(), b = p.body, horn = mat('#d8b878', 0.1), pale = mat('#b9a6cf', 0.12), bark = mat('#7a5230'), leaf = [shine('#e89a2a', 0.35), shine('#ffc84a', 0.4), shine('#d9731f', 0.3)]
     p.skins = [m, m2, back, hoof]; p.quad = true; p.sink = 1.25
     // a high chest, a slim barrel, long thin legs
     add(b, 'ball', m, [0, 2.7, 0.55], [0.6, 0.88, 0.85]); add(b, 'ball', m, [0, 2.7, -0.35], [0.54, 0.6, 1.05]); add(b, 'ball', m, [0, 2.75, -1.15], [0.55, 0.62, 0.62]); add(b, 'ball', m2, [0, 2.42, -0.15], [0.42, 0.42, 1]); add(b, 'ball', back, [0, 3.06, -0.3], [0.36, 0.34, 1.4]); add(b, 'ball', m2, [0, 2.75, -1.42], [0.42, 0.45, 0.42])
@@ -487,7 +495,8 @@ const MAKE = {
     for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) { const t = j / 4, a = (i - 2) * 0.62 + (j % 2) * 0.2, r = 0.3 + (1 - t) * 0.18; tuft(b, (i + j) % 3 ? m2 : back, [Math.sin(a) * r, 2.95 + t * 0.95, 0.88 + t * 0.52 + Math.cos(a) * r * 0.7], [Math.sin(a) * 0.55, -1, 0.35], 0.19, 0.95 - t * 0.25) }
     // a narrow gentle head
     const h = p.head = group(b, 0, 4.3, 1.62); add(h, 'ball', m, [0, 0, 0], [0.36, 0.36, 0.46]); bone(h, m, 0, [0, 0.15], [-0.12, 0.98], 0.27); add(h, 'ball', m2, [0, -0.13, 0.86], [0.25, 0.2, 0.27]); add(h, 'ball', '#1d2530', [0, -0.03, 1.08], [0.13, 0.09, 0.08]); add(h, 'ball', back, [0, 0.13, 0.12], [0.13, 0.25, 0.4]); eyes(h, 0.27, 0.1, 0.32, 0.14, '#ffe9a8'); h.rotation.x = 0.36
-    for (const k of [-1, 1]) { add(h, 'ball', m, [k * 0.58, 0.14, -0.12], [0.36, 0.1, 0.17], [0, k * 0.35, k * 0.25]); add(h, 'ball', m2, [k * 0.6, 0.15, -0.06], [0.24, 0.06, 0.11], [0, k * 0.35, k * 0.25]) }
+    p.ears = [-1, 1].map(k => { const g = group(h, k * 0.28, 0.13, -0.08); add(g, 'ball', m, [k * 0.3, 0.01, -0.04], [0.36, 0.1, 0.17], [0, k * 0.35, k * 0.25]); add(g, 'ball', m2, [k * 0.32, 0.02, 0.02], [0.24, 0.06, 0.11], [0, k * 0.35, k * 0.25]); return g })
+    p.jaw = group(h, 0, -0.16, 0.36); add(p.jaw, 'ball', m2, [0, -0.09, 0.36], [0.18, 0.09, 0.4]); add(p.jaw, 'ball', '#a8455a', [0, -0.03, 0.38], [0.11, 0.05, 0.3])
     p.tail = group(b, 0, 3, -1.72); tuft(p.tail, m2, [0, -0.1, 0], [0, 0.5, -1], 0.2, 0.6); tuft(p.tail, m, [0, 0.02, 0.02], [0, 0.8, -1], 0.17, 0.5)
     // antlers: a curved beam with tines, [from, to] in x, y. tip(group, x, y, i) dresses the end of each tine
     const BEAM = [[0.1, 0], [0.5, 0.45], [1, 0.95], [1.3, 1.6], [1.2, 2.3]], TINES = [[[0.3, 0.22], [0.15, 0.95]], [[0.62, 0.55], [0.5, 1.35]], [[1, 0.95], [1.75, 1.25]], [[1.14, 1.25], [0.8, 1.95]], [[1.3, 1.6], [2, 2.15]], [[1.27, 1.9], [1.2, 2.45]]]
@@ -495,12 +504,14 @@ const MAKE = {
       const stick = ([x, y], [X, Y], r) => add(a, 'pole', hm, [k * s * (x + X) / 2, s * (y + Y) / 2, 0], [r * s, Math.hypot(X - x, Y - y) * s * 1.08, r * s], [0, 0, -k * Math.atan2(X - x, Y - y)])
       BEAM.slice(1).forEach((q, i) => stick(BEAM[i], q, 0.13 - i * 0.018)); TINES.forEach(([q, e], i) => { stick(q, e, 0.08); const d = Math.hypot(e[0] - q[0], e[1] - q[1]); add(a, 'cone', hm, [k * s * (e[0] + (e[0] - q[0]) / d * 0.13), s * (e[1] + (e[1] - q[1]) / d * 0.13), 0], [0.06 * s, 0.36 * s, 0.06 * s], [0, 0, -k * Math.atan2(e[0] - q[0], e[1] - q[1])]); tip?.(a, k * e[0] * s, e[1] * s, i) }); return a }
     const small = [-1, 1].map(k => rack(h, k, 0.85, horn))
-    // round two: burning antlers, a mane and tail of flame, fire round the hooves
-    const flames = [], blaze = to => { const g = group(later(p, 0, group(to))); flames.push(g); return g }
-    const top = blaze(h); for (const k of [-1, 1]) rack(top, k, 0.92, coal, (a, x, y, i) => tuft(a, fire[i % 3], [x, y - 0.1, 0], [k * 0.15, 1, -0.1], 0.42, 1.15, 'flame'))
-    const mane = blaze(b); for (let j = 0; j < 2; j++) for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.5; tuft(mane, fire[(i + j) % 3], [Math.sin(a) * 0.45, 3.15 + j * 0.6 + Math.cos(a) * 0.3, 0.7 + j * 0.4], [Math.sin(a), Math.cos(a) * 0.8 + 0.3, -0.9], 0.5, 1.45 - j * 0.3 - (i % 2) * 0.3, 'flame') } for (let i = 0; i < 6; i++) tuft(mane, fire[i % 3], [0, 3.25, 0.1 - i * 0.28], [0, 1, -0.9], 0.42, 1.1 - i * 0.05, 'flame')
-    const tail = blaze(p.tail); for (let i = 0; i < 6; i++) tuft(tail, fire[i % 3], [Math.sin(i * 1.3) * 0.12, i * 0.05, -i * 0.06], [Math.sin(i * 1.3) * 0.5, 0.7, -0.8], 0.48, 1.6 - i * 0.12, 'flame')
-    for (const l of p.legs) { const g = blaze(l.low); for (const k of [-1, 0, 1]) tuft(g, fire[k + 1], [k * 0.12, -1.25, l.fold > 0 ? 0.08 : -0.42], [k * 0.6, 0.8, -0.8], 0.3, 0.8, 'flame') }
+    // its cheeks, for holding in a sneeze, and the green swirls its eyes turn into
+    p.cheeks = group(h, 0, -0.08, 0.5); for (const k of [-1, 1]) add(p.cheeks, 'ball', m, [k * 0.3, 0, 0], [0.27, 0.27, 0.3]); p.cheeks.visible = false
+    p.swirls = [-1, 1].map(k => { const g = group(h, k * 0.27, 0.1, 0.43); add(g, 'ball', shine('#d8ff9a', 0.8), [0, 0, 0], [0.21, 0.21, 0.06]); for (let i = 0; i < 13; i++) { const a = i * 0.75, r = 0.02 + i * 0.0125; add(g, 'box', mat('#2f5a1c'), [Math.cos(a) * r, Math.sin(a) * r, 0.065], [0.035, 0.05 + i * 0.006, 0.02], [0, 0, a]) } g.visible = false; return g })
+    // round two: poisonous mushrooms, in the order they pop out, tail to nose. The last to come is the pair of antlers
+    const made = [], pops = p.pops = [[p.tail, [0, 0.25, -0.2], [0, 0.8, -0.7], 0.3, 0.4], [b, [0.24, 3.1, -1.42], [0.4, 1, -0.5], 0.42, 0.5], [b, [-0.3, 3.05, -1.1], [-0.6, 1, -0.1], 0.5, 0.6], [b, [0.5, 2.75, -1], [1, 0.45, -0.2], 0.3, 0.35], [b, [0.06, 3.25, -0.7], [0.1, 1, -0.15], 0.62, 0.75], [b, [-0.48, 2.9, -0.45], [-1, 0.6, 0], 0.36, 0.4], [b, [0.36, 3.15, -0.2], [0.6, 1, 0.1], 0.46, 0.5], [b, [-0.16, 3.25, 0.2], [-0.3, 1, 0.1], 0.56, 0.7], [b, [0.42, 3.55, 0.9], [1, 0.7, -0.2], 0.33, 0.35], [b, [-0.36, 3.75, 1], [-1, 0.6, -0.2], 0.38, 0.4], [h, [0, 0.2, 0.62], [0, 1, 0.15], 0.17, 0.2]].map(([to, ...q]) => { const g = group(later(p, 0, group(to, ...q[0]))); toadstool(g, [0, 0, 0], ...q.slice(1)); return g })
+    const top = group(later(p, 0, group(h))); for (const k of [-1, 1]) rack(top, k, 0.92, pale, (a, x, y, i) => { const r = i > 3 ? 0.5 : 0.3; toadstool(a, [x, y - 0.1, 0], [k * 0.2, 1, 0], r, r * 0.8) }); toadstool(top, [0, 0.25, -0.15], [0, 1, -0.25], 0.46, 0.7); pops.push(top)
+    p.antlers = small
+    for (const g of [p.cheeks, ...p.swirls, ...pops]) { g.traverse(o => { o.castShadow = false }); made.push(...fuse({ root: g, grow: [] }).made) }
     // round three: the antlers are two great trees with a golden ring between them, leaves for a mane, roots for feet
     const tree = later(p, 1, group(h)); for (const k of [-1, 1]) rack(tree, k, 0.92, bark, (a, x, y, i) => { add(a, 'ball', leaf[i % 3], [x, y, 0], [0.55, 0.4, 0.5]); add(a, 'ball', leaf[(i + 1) % 3], [x + k * 0.28, y + 0.2, -0.25], 0.34) })
     const ring = group(tree, 0, 1.55, -0.75); ring.rotation.x = -0.3; add(ring, 'hoop', shine('#ffd257', 0.9), [0, 0, 0], 0.62); add(ring, 'hoop', shine('#ffd257', 0.9), [0, 0, 0], 0.4); ring.add(glow('#ffd76a', 3, 0.45))
@@ -509,13 +520,14 @@ const MAKE = {
     const train = later(p, 1, group(p.tail)); for (let i = 0; i < 7; i++) add(train, 'ball', leaf[i % 3], [Math.sin(i) * 0.2, 0.1 - i * 0.24, -0.2 - i * 0.24], 0.46 - i * 0.04)
     for (const l of p.legs) { const f = l.fold > 0 ? [-1.3, 0.2] : [-1.5, -0.44], r = later(p, 1, group(l.low, 0, f[0], f[1])); for (let i = 0; i < 5; i++) { const a = i * 1.257; tuft(r, bark, [Math.sin(a) * 0.08, 0.05, Math.cos(a) * 0.08], [Math.sin(a), -0.15, Math.cos(a)], 0.12, 0.6) } add(r, 'ball', leaf[1], [0, 0.35, 0], [0.26, 0.2, 0.26]) }
     circling(p, 2, 2.9, 10, (g, i) => add(g, 'ball', leaf[i % 3], [0, 0, 0], [0.3, 0.08, 0.18], [0.4, 0, 0.5]))
-    const leaves = [tree, ruff, cloak, train]; for (const g of [...flames, ruff, cloak, train]) g.traverse(o => { o.castShadow = false }) // cheaper to draw
+    const leaves = [tree, ruff, cloak, train]; for (const g of [ruff, cloak, train]) g.traverse(o => { o.castShadow = false }) // cheaper to draw
     p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.6) o.castShadow = false })
-    p.morph = v => { // the old antlers give way to the burning ones, then the fire goes out as the leaves come in
-      small.forEach(a => { a.visible = v < 1; a.scale.setScalar(Math.max(0.001, 1 - v)) }); flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }); leaves.forEach(g => { g.visible = v > 1 })
+    p.morph = v => { // the old antlers give way to the mushrooms, and those to the leaves
+      small.forEach(a => { a.visible = v < 1; a.scale.setScalar(Math.max(0.001, 1 - v)) }); pops.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }); leaves.forEach(g => { g.visible = v > 1 })
     }
-    p.hips = bend(b, [0, 2.7, -0.65], o => o.z < -0.75); const nk = bend(b, [0, 2.75, 0.7], (o, w) => o.z > 0.85 || (o.y > 3.2 && o.z > 0.5) || w == mane); p.neck = [nk, bend(nk, [0, 1.35, 0.75], (o, w) => w == h)]
-    return fuse(p)
+    p.legs.forEach((l, i) => { const [y, z] = i < 2 ? [-1.3, 0.2] : [-0.9, 0.18]; let g = l.low; if (i > 1) g = l.hock = bend(g, [0, -0.6, -0.62], o => o.y < -0.7); l.foot = bend(g, [0, y + 0.24, z], o => o.y < y + 0.12) }) // hocks and ankles
+    p.hips = bend(b, [0, 2.7, -0.65], o => o.z < -0.75); const nk = bend(b, [0, 2.75, 0.7], (o, w) => o.z > 0.85 || (o.y > 3.2 && o.z > 0.5)); p.neck = [nk, bend(nk, [0, 1.35, 0.75], (o, w) => w == h)]
+    fuse(p); p.made.push(...made); return p
   },
   dragon() { // a long-necked dragon shaggy with frost, then one with lightning in its horns, then the crown of winter
     const m = skin(['#6d9fc6'], ['#2a4aa6', 0.12], ['#8fd2ee', 0.2]), dk = skin(['#45709a'], ['#182a6b', 0.1], ['#3f93c9', 0.2]), pale = skin(['#e2f0f8'], ['#7fd8ff', 0.55], ['#ffffff', 0.4]), web = skin(['#a5cde4'], ['#3b7fe0', 0.3], ['#dff6ff', 0.3])

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { newGame, minion, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP, DOWN, nips } from './sim.js'
-import { knight, armorPiece, weapon, form, grown, CHANGE, blade, moonball, lavaHand, lavaEye, lavaPool, fireball, shadowWolf, moonEgg, creature, puff, add, mat, glow } from './models.js'
+import { knight, armorPiece, weapon, form, grown, CHANGE, blade, moonball, lavaHand, lavaEye, lavaPool, fireball, shadowWolf, moonEgg, poisonShroom, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { audio, music, sfx, sleep } from './sound.js'
 
@@ -110,8 +110,8 @@ function meltBody(size) { // t < 2.4: slumps, turns to lava from the top down, r
   }
 }
 // The wolf swallows the moon, and all the light with it. Only a small glow stays around the knight, and two eyes run a circle around it. Then the moon shines out of its chest.
-const night = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { at: { value: new T.Vector3() }, k: { value: 0 }, r: { value: 1 } }, // at: the middle of the glow on screen, and the screen's shape
-  vertexShader: 'varying vec2 q; void main(){ q = position.xy; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 q; uniform vec3 at; uniform float k, r; void main(){ vec2 d = (q - at.xy) * vec2(at.z, 1.); gl_FragColor = vec4(.004, .006, .02, k * mix(.35, .975, smoothstep(.15, 1., length(d) / r))); }' }))
+const night = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { at: { value: new T.Vector3() }, k: { value: 0 }, r: { value: 1 }, c: { value: new T.Color() } }, // at: the middle of the glow on screen, and the screen's shape
+  vertexShader: 'varying vec2 q; void main(){ q = position.xy; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 q; uniform vec3 at; uniform float k, r; uniform vec3 c; void main(){ vec2 d = (q - at.xy) * vec2(at.z, 1.); gl_FragColor = vec4(c, k * mix(.35, .975, smoothstep(.15, 1., length(d) / r))); }' }))
 night.frustumCulled = false; night.renderOrder = 5; const stare = new T.Group(), lamp = glow('#bfe0ff', 1, 0); lamp.renderOrder = 6; lamp.material.depthTest = false; stare.matrixAutoUpdate = false; scene.add(night, stare, lamp)
 for (const k of [-1, 1]) { const g = new T.Group(); g.position.set(k * 0.27, 0.15, 0.42); stare.add(g); for (const [c, z, x, y, o] of [['#d6ecff', 0, 0.19, 0.17, 6], ['#0a1022', 0.09, 0.06, 0.11, 7]]) { const e = new T.Mesh(new T.SphereGeometry(1, 14, 10), new T.MeshBasicMaterial({ color: c, transparent: true, depthTest: false, toneMapped: false, fog: false })); e.position.z = z; e.scale.set(x, y, 0.08); e.renderOrder = o; g.add(e) } const l = glow('#7fb4ff', 1.5, 0.55); l.renderOrder = 6; l.material.depthTest = false; g.add(l) }
 function hunt(dt) { // the wolf's body: howls, gulps, runs its lap
@@ -123,7 +123,7 @@ function hunt(dt) { // the wolf's body: howls, gulps, runs its lap
 function dark() { // after the camera has moved
   const on = !!turning()?.hunt, t = s.t, k = on ? ease((t - 2.92) / 0.1) * (1 - ease((t - 5.55) / 0.5)) : 0; sky.eaten = boss?.kind == 'wolf' && !boss.friend && (s.phase > 1 || (s.phase == 1 && (!on || t > 1.2)))
   night.visible = stare.visible = k > 0.001; lamp.visible = on && t > 5; if (!on) return
-  night.material.uniforms.k.value = k; hero.root.getWorldPosition(v3); v3.y += 0.9; night.material.uniforms.r.value = min(0.6, 7 / v3.distanceTo(cam.position)); v3.project(cam); night.material.uniforms.at.value.set(v3.x, v3.y, cam.aspect)
+  night.material.uniforms.k.value = k; night.material.uniforms.c.value.setRGB(0.004, 0.006, 0.02); hero.root.getWorldPosition(v3); v3.y += 0.9; night.material.uniforms.r.value = min(0.6, 7 / v3.distanceTo(cam.position)); v3.project(cam); night.material.uniforms.at.value.set(v3.x, v3.y, cam.aspect)
   boss.root.updateMatrixWorld(true); stare.matrix.copy(boss.head.matrixWorld); stare.matrixWorldNeedsUpdate = true; tip.set(0, 0, 1).transformDirection(boss.head.matrixWorld); boss.head.getWorldPosition(q1); const seen = ease((tip.dot(at.copy(cam.position).sub(q1).normalize()) + 0.25) / 0.25), blink = [3.08, 3.9, 4.75, 5.15].some(T => t > T && t < T + 0.11) ? 0.08 : 1
   for (const g of stare.children) { g.scale.set(1, blink, 1); g.visible = seen > 0.01; g.children.forEach(o => { o.material.opacity = seen * (o.isSprite ? 0.55 * blink : 1) * ease((5.95 - t) / 0.35) }) }
   boss.body.localToWorld(lamp.position.set(0, 1.95, 1.5)); lamp.scale.setScalar(boss.root.scale.x * mix(0.5, 5, ease((t - 5.1) / 0.8))); lamp.material.opacity = 0.9 * ease((t - 5.05) / 0.3) * (1 - ease((t - 6) / 0.8))
@@ -165,6 +165,56 @@ function shadows(dt) {
     const a = huntWay * (i * 2.094 + 0.5 + t * 5.4), go = ease((t - 0.12) / 0.36), q = clamp((t - WIND + 0.3) / 0.3), j = ease(q), X = mix(boss.root.position.x + (i - 1) * 1.6, sin(a) * 3.2, go), Z = mix(-boss.d + 1.5, -s.d - cos(a) * 3.2, go)
     lope(w, mix(X, (i - 1) * 0.35, j), abs(sin(t * 13 + i)) * 0.2 * (1 - j) + sin(PI * q) * 1.7 + gone * 0.8, mix(Z, huntAt, j), go < 0.6 ? 0 : mix(Math.atan2(cos(a) * huntWay, sin(a) * huntWay), Math.atan2(-X, huntAt - Z), q > 0 ? 1 : 0), 1.35 * ease((t - 0.12) / 0.15) * (1 - gone), t * 22 + i)
   })
+}
+// Poison: green gas that puffs and hangs in the air, and mushrooms that shoot up out of the ground.
+const GAS = 190, gasMesh = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false }), GAS), gas = Array.from({ length: GAS }, () => ({ l: 0, life: 1, r: 1, p: new T.Vector3(), v: new T.Vector3() })), ACID = ['#8fd63a', '#5fa82c', '#c8f56e'].map(c => new T.Color(c)), SICK = new T.Color('#6fc832')
+gasMesh.frustumCulled = false; gasMesh.instanceMatrix.array.fill(0); gas.forEach((_, i) => gasMesh.setColorAt(i, ACID[i % 3])); scene.add(gasMesh); const rowFrom = new T.Vector3(); let nextGas = 0, rowT = 9, ill = false, iller = false
+const row = Array.from({ length: 6 }, () => { const o = poisonShroom(); o.visible = false; o.a = new T.Vector3(); scene.add(o); return o }), POP = i => 0.6 + i * 0.1, STOMP = 0.55, SNEEZE = WIND - 0.24, boing = q => q <= 0 ? 0 : q >= 1 ? 1 : ease(q) + 0.4 * sin(PI * q)
+function puffGas(p, n, v, r, life, push) { for (let i = 0; i < n; i++) { const f = gas[nextGas++ % GAS], u = () => (Math.random() - 0.5) * 2 * v; f.p.copy(p); f.v.set(u(), u() * 0.6 + v * 0.3, u()); if (push) f.v.add(push); f.r = r * (0.6 + Math.random() * 0.8); f.l = f.life = life * (0.7 + Math.random() * 0.6) } }
+const nose = o => boss.head.localToWorld(o.set(0, -0.12, 1.15))
+function sneezeBody(size) { // the stag: eats the strange mushroom, feels awful, holds it in, holds it in...
+  const t = s.t, r = boss.root, h = boss.head, n = boss.neck, low = ease((t - 0.45) / 0.45) * (1 - ease((t - 1.75) / 0.35)), sick = ease((t - 2) / 0.3) * (t < 4.2), ah = 0.55 * ease((t - 3) / 0.3) * (1 - ease((t - 3.35) / 0.2)) + ease((t - 3.6) / 0.5) * (t < 4.2), choo = ease((t - 4.2) / 0.06) * (1 - ease((t - 4.7) / 0.5)), full = ease((t - 2.1) / 0.5) * (t < 4.2)
+  n[0].rotation.x += low * 1.05 - ah * 0.5 + choo * 0.8; n[1].rotation.x += low * 0.35 - ah * 0.3 + choo * 0.2
+  h.rotation.x = boss.headX + low * (0.3 + (t < 1.45) * sin(t * 24) * 0.09) + sick * sin(t * 4.6) * 0.1 - ah * 0.75 + choo * 0.3; h.rotation.z = sick * (1 - ah) * sin(t * 5.5) * 0.3
+  boss.jaw.rotation.x = 0.06 + (low * (t > 1.2 && t < 1.62) + choo) * 0.6 + ah * 0.35
+  boss.ears.forEach((g, i) => { g.rotation.z = (i ? 1 : -1) * (-0.5 * sick + 0.8 * ah + choo * 0.5) })
+  boss.cheeks.visible = full > 0; boss.cheeks.scale.setScalar(max(0.001, full * (0.75 + 0.08 * sin(t * 13) + ah * 0.55))); boss.swirls.forEach((g, i) => { g.visible = t > 2.2 && t < 5; g.rotation.z = (i ? 1 : -1) * t * 7 })
+  const fat = full * (0.05 + 0.03 * sin(t * 9)) + ah * 0.13 - choo * 0.08; r.scale.x *= 1 + fat; r.scale.z *= 1 + fat * 0.6; r.scale.y *= 1 + fat * 0.6
+  r.position.x += sin(t * 38) * 0.05 * ah; r.position.z -= size * 1.3 * ease((t - 4.2) / 0.22) * (1 - ease((t - 5) / 0.7)); r.position.y += sin(PI * clamp((t - 4.2) / 0.34)) * 0.7
+  if (t < 4.6) { h.getWorldPosition(q1); for (const m of boss.skins) { const { u } = m.userData; u.uB.value.set(SICK.r, SICK.g, SICK.b, 0.18); u.uAt.value.copy(q1); u.uR.value = ease((t - 1.95) / 1.1) * 2.5 * size - 0.3; u.uRim.value.copy(ACID[2]) } } // green in the face
+  grown(boss, 0, t > 4.2 ? 1 : 0); boss.pops.forEach((g, i) => { const k = boing((t - (i == 11 ? 6.05 : 4.95 + i * 0.09)) / 0.3); g.visible = k > 0; g.scale.setScalar(max(0.001, k)) }); boss.antlers.forEach(a => { a.visible = t < 6.08; a.scale.setScalar(1) })
+}
+function venom(dt) { // everything around it, after the camera has moved
+  const on = !!turning()?.sneeze, t = s.t, now = T => t >= T && t - dt < T, b = s.beat
+  if (on) {
+    const size = boss.big * bossScale, o = row[0], bite = ease((t - 1.5) / 0.2); boss.root.updateMatrixWorld(true); nose(tip)
+    if (now(0.15)) sfx.plop(2); if (now(0.85) || now(1.15)) sfx.sniff(); if (now(1.68)) sfx.gulp(); if (now(2.15) || now(2.6)) sfx.gurgle(); if (now(3)) sfx.ah(0); if (now(3.6)) sfx.ah(1)
+    row.forEach(w => { w.visible = false }); o.visible = t > 0.15 && bite < 1; o.position.set(0, 0, -boss.d + 3.5 * size).lerp(tip, bite); o.scale.setScalar(max(0.001, size * boing((t - 0.15) / 0.4) * (1 - bite * 0.8))); o.rotation.z = sin(t * 5) * 0.08
+    if (now(4.2)) { sfx.choo(true); burst(tip, 40, 7, 1.6, ACID) } if (t > 4.2 && t < 4.55) puffGas(tip, Math.ceil(dt * 230), 4.5, 0.95, 0.75, v3.set(0, 0.6, 17))
+    if (t > 2.4 && t < 4.2 && Math.random() < dt * 7) puffGas(tip, 1, 0.5, 0.16, 1.2)
+    boss.pops.forEach((g, i) => { if (now(i == 11 ? 6.05 : 4.95 + i * 0.09)) { sfx.plop(i); g.getWorldPosition(v3); puffGas(v3, i == 11 ? 14 : 2, i == 11 ? 3 : 1, 0.3, 0.8); if (i == 11) burst(v3, 24, 4, 1.4, ACID) } })
+    const k = 0.45 * ease((t - 4.35) / 0.15) * (1 - ease((t - 4.65) / 0.5)), u = night.material.uniforms; if (k > 0.001) { night.visible = true; u.k.value = k; u.r.value = 0.01; u.at.value.set(9, 9, 1); u.c.value.copy(ACID[1]) } // the cloud rolls over us
+  } else {
+    const hot = boss?.kind == 'stag' && boss.hot && b, z = -s.d - (b?.lands ? 0.2 : 2.1), was = rowT, at = T => hot && b.t >= T && b.t - dt < T
+    if (!hot || boss.hot != 'slam') rowT += dt; else { // stomps, and a line of mushrooms runs to the knight. The last one bursts on the beat
+      rowT = b.t; if (at(STOMP)) { sfx.thud(); burst(v3.set(boss.root.position.x, 0.2, boss.root.position.z + 2), 16, 3, 1.6, DUST); rowFrom.set(boss.root.position.x, 0, boss.root.position.z + 1.5 * boss.big * bossScale) }
+    }
+    row.forEach((o, i) => { const last = i == 5, end = WIND + (last ? 0 : 0.12 + i * 0.07), k = boing((rowT - POP(i)) / 0.16), swell = ease((rowT - end + 0.14) / 0.14); if (rowT >= POP(i) && was < POP(i)) { sfx.plop(i * 2); o.a.set(0, 0, z).lerp(rowFrom, 1 - i / 5) } // by now it is known how far the line will get
+      if (!(o.visible = k > 0 && rowT < end)) { if (was < end && rowT >= end && rowT < 3) { v3.copy(o.a).setY(0.8); puffGas(v3, last ? 26 : 4, last ? 4 : 1.3, last ? 0.6 : 0.3, last ? 1.4 : 0.8); if (last) { sfx.splat(); sfx.pop(); burst(v3, 22, 4, 1.4, ACID) } } return }
+      o.position.copy(o.a); o.rotation.z = sin(rowT * 20 + i) * 0.1; o.scale.setScalar((last ? 1.25 : 0.7 + i * 0.07) * k * (1 + swell * 0.45)) })
+    if (hot && boss.hot == 'charge') { if (at(0.2) || at(0.45)) sfx.sniff(); if (at(0.6)) sfx.ah(1); if (at(SNEEZE)) sfx.choo(true); if (b.t > SNEEZE && b.t < SNEEZE + 0.2) { boss.root.updateMatrixWorld(true); nose(tip); puffGas(tip, Math.ceil(dt * 200), 1.7, 0.6, 1.1, v3.set(0, 0.8, z).sub(tip).multiplyScalar(5.2)) } }
+    if (boss?.kind == 'stag' && s.phase == 1 && s.mode == 'beat' && Math.random() < dt * 4) { boss.body.localToWorld(v3.set((Math.random() - 0.5) * 0.8, 3.9, -1.3 + Math.random() * 1.8)); puffGas(v3, 1, 0.35, 0.13, 2.4) } // spores drift off it
+  }
+  gas.forEach((f, i) => { let k = 0; if ((f.l -= dt) > 0) { f.p.addScaledVector(f.v, dt); f.v.multiplyScalar(exp(-2.4 * dt)); f.v.y += 0.5 * dt; if (f.p.y < 0.15) f.p.y = 0.15; k = f.r * (0.35 + 0.65 * ease((f.life - f.l) * 2.5)) * min(1, f.l * 2.2) } q0.position.copy(f.p); q0.rotation.set(i, i * 2, 0); q0.scale.setScalar(k); q0.updateMatrix(); gasMesh.setMatrixAt(i, q0.matrix) })
+  if (gasMesh.visible = gas.some(f => f.l > 0)) gasMesh.instanceMatrix.needsUpdate = true
+}
+// A poisoned knight goes green and gets the hiccups. It looks worse than it is.
+const pills = new Map(), healthy = new WeakMap()
+function tintHero(on) { if (on == iller) return; iller = on; hero.root.traverse(o => { if (!o.isMesh || !o.material.isMeshStandardMaterial) return
+  if (!on) { if (healthy.has(o)) o.material = healthy.get(o); healthy.delete(o); return } const m = o.material; if (!pills.has(m)) { const c = m.clone(); c.color.lerp(SICK, 0.62); c.emissive.lerp(SICK, 0.35); pills.set(m, c) } healthy.set(o, m); o.material = pills.get(m) }) }
+function queasy(dt) { // runs after actHero
+  if (hurt <= 0.3) ill = false; tintHero(ill); if (!ill) return; const t = DOWN - hurt
+  for (const T of [LIE + 0.3, LIE + 0.95]) { const q = (t - T) / 0.22; if (q > 0 && q < 1) hero.root.position.y += sin(PI * q) * 0.35; if (t >= T && t - dt < T) { sfx.hic(); puffGas(v3.copy(hero.root.position).setY(1.5), 3, 0.7, 0.17, 1) } }
 }
 function lava(dt) {
   remelt(dt)
@@ -265,6 +315,7 @@ const KINDS = REGIONS.slice(0, LAST).map(r => r.boss.kind)
 const SIZE = { gate: 1.05, crab: 1.05, mushroom: 1.1, troll: 1.15, twins: 1.15, giant: 1.45, wolf: 1.75, stag: 1.25, dragon: 1.2, lion: 1.7, king: 1.55 }
 const look = new T.Vector3(), camAt = new T.Vector3(), camTo = new T.Vector3(), v3 = new T.Vector3()
 function clear() {
+  ill = false; tintHero(false)
   for (const f of [...foes, ...friends, ...buds, ...(boss?.pals || []), boss]) if (f) { scene.remove(f.root); f.skins?.forEach(m => m.dispose()); f.made?.forEach(g => g.dispose()) }
   foes = []; friends = []; buds = []; heroSize = 1; boss = null
   if (level) { scene.remove(level.group); level.dispose(); level = null } if (map) { scene.remove(map.group); map.dispose(); map = null }
@@ -298,7 +349,7 @@ function on(e) {
   else if (e.type == 'tick') { if (map) map.select(e.i); sfx.tick(e.i) }
   else if (e.type == 'hop') { hop = 0.45; sfx.hop() }
   else if (e.type == 'ouch') {
-    sfx.ouch(e.big); paleWait = 1.2; if (e.big) { hurt = DOWN; hop = 0; still = 0.18; smash(hero.root.position) }
+    sfx.ouch(e.big); paleWait = 1.2; if (e.big) { ill = boss?.kind == 'stag' && s.phase == 1; hurt = DOWN; hop = 0; still = 0.18; smash(hero.root.position) }
     else { const f = game.foe() ? boss?.pals[s.pals - 1 - e.k] : foes.find(q => q.i == s.i + e.k); stag = STAG; stagA = f ? Math.atan2(f.root.position.x, -s.d - f.root.position.z) : 0; burst(v3.copy(hero.root.position).setY(1.1), 7, 2) }
   }
   else if (e.type == 'bounce') { sfx.ice(); sprinkle(v3.copy(hero.root.position).setY(1.2), 14, 2.5, FROST) }
@@ -309,7 +360,7 @@ function on(e) {
   else if (e.type == 'gold') { if (e.from == 'chest') spill(v3.set(0, 0.8, -s.enc[s.i].d), e.n, 0.35); else if (e.from == 'boss') spill(v3.copy(boss.root.position).setY(3), e.n, 0.3); else spill(v3.copy(hero.root.position).setY(0.8), e.n) }
   else if (e.type == 'prize') { if (e.prize == 'armor') { const k = (s.armor - 1) % 4, shiny = s.armor > 4; prizes['armor' + k].shiny(shiny); banner((shiny ? 'GOLDEN ' : '') + ARMOR[k], 2.2) } else if (e.prize == 'weapon') { const p = prizes.weapon; if (p.children[1]) p.remove(p.children[1]); const w = weapon(s.weapon); w.rotation.x = -PI / 2; w.position.y = -0.6; p.add(w); banner(s.weapon.name + ' ' + s.weapon.type, 2.2) } else banner(PRIZE[e.prize], 2); if (e.prize == 'buddy' && buds.length < 3) { const f = puff(s.region, { ...minion(s.region), color: ['#ffd166', '#ff9ec4', '#8fe0ff'][buds.length] }); f.root.position.set(0, 0.6, -s.enc[s.i].d); f.hop = 1; scene.add(f.root); buds.push(f) } }
   else if (e.type == 'intro') sfx.intro()
-  else if (e.type == 'phase') { sfx.phase(); turning()?.hunt ? sky.look(1, 0, 0.45) : s.phase == 1 ? sky.look(5, 0.2) : melting() || turning()?.pack || sky.look(s.region, 1); // night falls, then a golden dawn
+  else if (e.type == 'phase') { sfx.phase(); turning()?.hunt ? sky.look(1, 0, 0.45) : turning()?.sneeze ? sky.look(s.region, 0, 0.55) : s.phase == 1 ? sky.look(5, 0.2) : melting() || turning()?.pack || sky.look(s.region, 1); // night falls, then a golden dawn
      burst(boss.root.position, 40, 6, 2)
     if (s.region == LAST && s.phase == 2) KINDS.forEach((k, i) => addFriend(k, [-4.2, 4.2, -6.8, 6.8, 9][i], -s.d - [0, 0, 1.5, 1.5, 3][i], 0.5)) }
   else if (e.type == 'win') { sfx.win(); sky.look(s.region, 1); burst(v3.copy(boss.root.position).setY(3), 80, 6, 2.2); if (s.enc[s.i].type == 'boss' && s.region < LAST) sky.tree((game.embers() + (s.prog[s.region] < 3 ? 1 : 0)) / 5, false) }
@@ -319,6 +370,16 @@ function on(e) {
 // ---------- acting ----------
 const lean = (o, k, v, dt, q = 8) => { o.rotation[k] += (v - o.rotation[k]) * (1 - exp(-q * dt)) }
 const dodgeStyle = p => p.flies && p.up > 0.5 ? 'swoop' : p.quad || s.hits % 2 ? 'aside' : 'guard'
+function prance(p, t, dt, arm, strike, run, step, back) { // the small joints of a stag: ankles, ears, tail, a bounding run, and mushrooms that jiggle along
+  const b = p.body, gait = t * 14, busy = arm + strike > 0.05
+  lean(b, 'z', step * 0.06 + sin(t * 0.8) * 0.025, dt, 10); lean(b, 'x', sin(gait) * 0.13 * run, dt, 24); b.position.y += abs(cos(gait)) * 0.3 * run + abs(cos(t * 9)) * 0.1 * (p.steps || 0)
+  p.legs.forEach((l, i) => { const f = l.low.rotation.x, paw = !busy && !p.steps && i == (sin(t * 0.21) > 0 ? 0 : 1) ? max(0, sin(t * 0.7)) ** 12 : 0 // now and then it lifts a hoof
+    if (paw) { l.rotation.x = -0.55 * paw; l.low.rotation.x = 1.1 * paw + sin(t * 9) * 0.15 * paw }
+    if (l.hock) lean(l.hock, 'x', -f * 0.75, dt, 20); lean(l.foot, 'x', f > 0.12 ? f * 0.8 : -l.rotation.x - f * (l.hock ? 0.25 : 1), dt, 18) }) // limp in the air, flat on the ground
+  p.ears.forEach((g, i) => { const k = i ? 1 : -1, flick = max(0, sin(t * 1.3 + i * 2.1)) ** 24 * sin(t * 30) * 0.5; lean(g, 'y', k * (0.15 * sin(t * 0.6 + i) + (arm + strike) * 0.7 + back * 0.5), dt, 12); lean(g, 'z', k * (flick - (p.slump || 0) * 0.6 - back * 0.4), dt, 26) }) // pinned back to attack, drooping when beaten
+  if (p.tail) { p.tail.rotation.x = sin(t * 0.9) * 0.15 - (arm + run) * 0.7; p.tail.rotation.y = sin(t * 1.4) * 0.3 + max(0, sin(t * 0.8)) ** 8 * sin(t * 18) * 0.5 }
+  p.pops.forEach((g, i) => { const q = i == p.pops.length - 1 ? 0.2 : 1; lean(g, 'x', q * (sin(t * 2.3 - i * 0.7) * 0.09 + arm * 0.2 - strike * 0.3 + sin(t * 24 + i) * 0.22 * strike), dt, 14); lean(g, 'z', q * (sin(t * 1.9 - i * 0.9) * 0.09 - step * 0.2 + back * 0.4), dt, 11) })
+}
 function actCreature(p, dt, size, beat, far) { // beat: null while just standing about. far: how far it lunges
   const t = clock, b = p.body, wind = beat?.st == 'wind' ? beat.t : -1
   let up = 0, strike = 0, back = 0, fwd = 0
@@ -382,6 +443,7 @@ function actCreature(p, dt, size, beat, far) { // beat: null while just standing
     if (l.tip) { const up = max(0, sin(t * 9 + i * 2.2)) * (p.steps || 0) + max(0, sin(t * 0.9 + i * 2.4)) ** 10 * 0.5; l.rotation.z = l.side * (up * 0.28 + arm * 0.22 - strike * 0.1); l.tip.rotation.z = l.side * (up * 0.2 - arm * 0.3 + strike * 0.12) } // a crab lifts its legs one by one
   })
   if (p.pinch) b.position.y = -arm * 0.22
+  if (p.ears) prance(p, t, dt, arm, strike, run, step, back)
   p.root.scale.setScalar(size); return fwd
 }
 const ROLL = 0.8, LIE = 1.7, SIT = 2.8, BACK = 2.8, STAG = 0.45; let hurt = 0, stag = 0, stagA = 0, still = 0 // seconds left of being knocked down, and of a stagger (from which side); still: the short slow moment as a hit lands
@@ -540,17 +602,18 @@ function actLevel(dt) {
   for (const f of foes) actMinion(f, dt)
   if (boss) {
     const fighting = foe && m != 'win', here = foe && (m == 'beat' || m == 'intro' || m == 'phase' || m == 'win' || m == 'end')
-    const wantScale = foe ? 1 + s.phase * GROW : 1, spec = turning(), big = reveal(), t0 = spec?.start || 1.6, change = spec?.melt ? +(s.t > 2.4) : spec?.hunt ? clamp((s.t - 5.2) / 0.9) : spec?.pack ? clamp((s.t - 5.45) / 0.9) : spec ? clamp((s.t - t0) / 3.4) : 1, grow = ease(change)
+    const wantScale = foe ? 1 + s.phase * GROW : 1, spec = turning(), big = reveal(), t0 = spec?.start || 1.6, change = spec?.melt ? +(s.t > 2.4) : spec?.hunt ? clamp((s.t - 5.2) / 0.9) : spec?.pack ? clamp((s.t - 5.45) / 0.9) : spec?.sneeze ? clamp((s.t - 4.55) / 0.9) : spec ? clamp((s.t - t0) / 3.4) : 1, grow = ease(change)
     bossScale = m == 'phase' ? mix(1 + (s.phase - 1) * GROW, wantScale, grow) : wantScale
     let size = boss.big * bossScale
     const won = (m == 'win' || m == 'end' || boss.friend) && (here || boss.friend)
     if (won) { boss.friend = 1; const q = m == 'win' ? ease((s.t - 0.4) / 1.2) : 1; size = mix(boss.big * (1 + (boss.phase || 0) * GROW), boss.big * 0.38, q)  }
     else boss.phase = s.phase
     // lunges until its front meets the knight; when the knight rolls clear it falls short
-    boss.hot = foe && m == 'beat' && b?.st == 'wind' && ((boss.kind == 'giant' && s.phase == 1) || (boss.kind == 'wolf' && s.phase == 2 && b.atk == 'sweep')) ? b.atk : '' // new tricks: lava in the giant's round two, the pack in the wolf's round three
-    const rakes = boss.kind == 'dragon' && b?.st == 'wind' && b.atk == 'sweep', stays = rakes || b?.atk == 'orb' || boss.hot == 'sweep'; boss.rake = rakes ? (s.turns % 2 ? 1 : -1) : 0 // a dragon breathes from where it is, from one side to the other
-    const far = !foe || !b ? 0 : stays ? 0.7 : max(1, STOP[e.type] - size * (boss.quad ? 2 : 1.5) - (heroSize - 1) * 0.5) * (b.lands ? 1 : 0.55)
-    const go = actCreature(boss, dt, size, foe && b ? b : spec?.hunt ? (s.t > 3.2 && s.t < 4.95 ? { st: 'wind', atk: 'charge', t: WIND } : s.t > 5.6 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.6) / 0.7) * 0.68 } : null) : spec?.pack ? (s.t > 5.5 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.5) / 0.6) * 0.68 } : null) : spec && s.t > 4.6 && s.t < (spec.melt ? 6.3 : 6.6) ? { st: 'wind', atk: 'slam', t: clamp((s.t - 4.6) / 0.8) * 0.68 } : null, far), fwd = boss.fwd = mix(boss.fwd || 0, go, 1 - exp(-35 * dt)), near = far && !stays ? clamp(fwd / far) : 0
+    boss.hot = foe && m == 'beat' && b?.st == 'wind' && ((boss.kind == 'giant' && s.phase == 1) || (boss.kind == 'stag' && s.phase == 1) || (boss.kind == 'wolf' && s.phase == 2 && b.atk == 'sweep')) ? b.atk : '' // new tricks: lava and poison in the giant's and the stag's round two, the pack in the wolf's round three
+    const rakes = boss.kind == 'dragon' && b?.st == 'wind' && b.atk == 'sweep', stays = rakes || b?.atk == 'orb' || boss.hot == 'sweep' || (boss.kind == 'stag' && boss.hot == 'slam'); boss.rake = rakes ? (s.turns % 2 ? 1 : -1) : 0 // a dragon breathes from where it is, from one side to the other
+    const far = !foe || !b ? 0 : stays ? 0.7 : max(1, STOP[e.type] - size * (boss.quad ? 2 : 1.5) - (heroSize - 1) * 0.5) * (b.lands && !(boss.kind == 'stag' && boss.hot) ? 1 : 0.55)
+    const early = boss.hot == 'slam' && boss.kind == 'stag', pose = early ? { ...b, t: b.t < STOMP ? b.t * WIND / STOMP : b.t + WIND - STOMP } : b // the poison stag stomps well before the beat, and leaves the rest to its mushrooms
+    const go = actCreature(boss, dt, size, foe && b ? pose : spec?.hunt ? (s.t > 3.2 && s.t < 4.95 ? { st: 'wind', atk: 'charge', t: WIND } : s.t > 5.6 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.6) / 0.7) * 0.68 } : null) : spec?.sneeze ? (s.t > 6.15 && s.t < 7 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 6.15) / 0.6) * 0.68 } : null) : spec?.pack ? (s.t > 5.5 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.5) / 0.6) * 0.68 } : null) : spec && s.t > 4.6 && s.t < (spec.melt ? 6.3 : 6.6) ? { st: 'wind', atk: 'slam', t: clamp((s.t - 4.6) / 0.8) * 0.68 } : null, far), fwd = boss.fwd = mix(boss.fwd || 0, go, 1 - exp(-35 * dt)), near = far && !stays ? clamp(fwd / far) : 0
     // prowls from side to side, always watching the knight; holds still to attack
     const prowl = foe && m == 'beat' && !won, moving = prowl && (b.st != 'wind' || b.t > WIND + 0.5) && s.idle < 25
     if (moving) boss.pace = (boss.pace || 0) + dt
@@ -563,13 +626,13 @@ function actLevel(dt) {
     const style = foe && b?.dodge ? dodgeStyle(boss) : '', dg = style ? sin(PI * clamp(b.t / b.dur)) : 0; if (style) b.side ??= boss.x > 0 ? -1 : 1
     let z = -boss.d + (won ? 0 : fwd - knock + boss.step - dg * (style == 'guard' ? 0.5 : 1.2)), y = moving ? abs(sin(clock * 4.5)) * 0.22 * steps : 0
     y += dg * (style == 'swoop' ? 2.4 : style == 'aside' ? 1.3 : 0)
-    if (foe && b?.st == 'wind' && b.atk == 'slam') y += sin(PI * clamp((b.t - WIND + 0.4) / 0.38)) * 0.9 // leaps, and lands on the beat
+    if (foe && b?.st == 'wind' && b.atk == 'slam') y += sin(PI * clamp((pose.t - WIND + 0.4) / 0.38)) * 0.9 // leaps, and lands on the beat
     // How a boss changes, all in plain sight: it sinks to the ground, beaten; then the new power spreads over it, piece by piece; then it rises.
     const h = boss.head; if (h) boss.headX ??= h.rotation.x // the twins have two
     if (!spec) boss.slump = 0
     if (spec) {
-      const down = spec.pack ? 0.35 * ease(s.t / 0.5) * (s.t < 1.5) : spec.hunt ? ease(s.t / 0.5) * (1 - ease((s.t - 0.7) / 0.5)) : ease(s.t / 1.1) * (1 - ease((s.t - (spec.melt ? 5 : 4.5)) / 1)), lift = spec.melt ? 5 : t0 + 0.6
-      y -= down * size * (boss.sink || (boss.quad ? 0.72 : 0.58)); lean(boss.root, 'x', down * (boss.quad ? 0.06 : 0.16), dt); boss.slump = down; if (down || !(spec.hunt || spec.pack)) boss.legs.forEach((l, i) => { if (boss.waist && l.low) { l.rotation.x = down * 0.1; l.low.rotation.x = down * 1.5 } else l.rotation.x = down * (boss.quad && i < 2 ? -1.1 : 1.1) }) // on its knees
+      const down = spec.sneeze ? 0.7 * ease((s.t - 0.45) / 0.45) * (1 - ease((s.t - 1.75) / 0.4)) : spec.pack ? 0.35 * ease(s.t / 0.5) * (s.t < 1.5) : spec.hunt ? ease(s.t / 0.5) * (1 - ease((s.t - 0.7) / 0.5)) : ease(s.t / 1.1) * (1 - ease((s.t - (spec.melt ? 5 : 4.5)) / 1)), lift = spec.melt ? 5 : t0 + 0.6
+      y -= down * size * (boss.sink || (boss.quad ? 0.72 : 0.58)); lean(boss.root, 'x', down * (boss.quad ? 0.06 : 0.16), dt); boss.slump = down; if (down || !(spec.hunt || spec.pack || spec.sneeze)) boss.legs.forEach((l, i) => { if (boss.waist && l.low) { l.rotation.x = down * 0.1; l.low.rotation.x = down * 1.5 } else l.rotation.x = down * (boss.quad && i < 2 ? -1.1 : 1.1) }) // on its knees
       boss.neck?.forEach((g, i) => { g.rotation.x += down * (i < boss.neck.length - 1 || !i ? 0.22 : -0.2) })
       h.rotation.x = boss.headX + 0.55 * ease(s.t / 0.9) - 1.05 * ease((s.t - lift) / 1) + 0.5 * ease((s.t - 6.3) / 0.9)
       const p = props[spec.prop]; if (p) { p.visible = true
@@ -593,7 +656,7 @@ function actLevel(dt) {
     }
     if (won) { y = abs(sin(clock * 2.6)) * 0.3; if (e?.type != 'mini' || m == 'win') z = mix(-boss.d, -s.d - 2.2, m == 'win' ? ease((s.t - 1.2) / 1.5) : m == 'end' ? 1 : 0); boss.root.position.x = mix(0, m == 'end' ? 2.8 : 2.2, m == 'win' ? ease((s.t - 1.2) / 1.5) : 1) }
     boss.root.visible = boss.d - s.d < 60; boss.root.position.y = y; if (!won || m == 'win' || m == 'end') boss.root.position.z = z
-    if (spec?.melt) meltBody(size); if (spec?.hunt) hunt(dt); if (spec?.pack) burstBody(size)
+    if (spec?.melt) meltBody(size); if (spec?.hunt) hunt(dt); if (spec?.pack) burstBody(size); if (spec?.sneeze) sneezeBody(size)
     // a dragon flies one big lap, over the knight's head, behind us and back: while the knight is down, and to show off its new self
     const free = foe && !won && boss.flies && (boss.flies < 1 || s.phase > 0), lap = clamp(!free ? 0 : m == 'phase' ? (s.t - 5.3) / 2 : b?.lands && !b.ice ? (b.t - WIND - 0.35) / (DOWN - 0.45) : 0) % 1
     if (lap) {
@@ -612,6 +675,10 @@ function actLevel(dt) {
     if (b?.st == 'hit' && foe && (!b.pal || b.blast) && b.t > b.dur * 0.45 && !b.pop) { b.pop = 1; if (style) { sfx.dodge(style == 'guard'); style == 'guard' ? burst(v3.set(boss.root.position.x, 2, z + 1.5 * size), 5, 1.6) : burst(v3.set(boss.root.position.x, 0.3, z), 8, 1.6, 1.6, DUST) } else burst(v3.set(boss.x, 2.6, -boss.d + 2), b.blast ? 50 : 14, b.blast ? 5 : 3, b.blast ? 2 : 1.3) }
     if (boss.hot && boss.kind == 'giant') { boss.root.updateMatrixWorld(true); molten(b) }
     if (boss.hot && boss.kind == 'wolf') { const o = ease(b.t / 0.25) * (1 - ease((b.t - 0.8) / 0.3)); boss.jaw.rotation.x = 0.1 + 0.65 * o; boss.neck[0].rotation.x -= 0.75 * o } // calls them
+    if (boss.cheeks && !spec) { // runs up with a tickle in its nose
+      const o = boss.hot == 'charge' ? ease((b.t - 0.25) / 0.5) * (b.t < SNEEZE) : 0, c = boss.hot == 'charge' ? ease((b.t - SNEEZE) / 0.06) * (1 - ease((b.t - SNEEZE - 0.4) / 0.35)) : 0; boss.cheeks.visible = o > 0; boss.cheeks.scale.setScalar(max(0.001, o * 1.2)); boss.swirls.forEach(g => { g.visible = false })
+      if (o || c) { boss.neck[0].rotation.x += -o * 0.95 + c * 0.35; boss.jaw.rotation.x = 0.08 + o * 0.3 + c * 0.55; h.rotation.x = boss.headX - o * 0.6 + sin(b.t * 40) * 0.06 * o + c * 0.3 }
+    }
     // what the baddie sends over
     const dist = foe ? STOP[e.type] : 6, q = b?.st == 'wind' && foe ? ease((b.t - WIND + 0.6) / 0.6) : 0, atk = b?.atk
     const shock = b?.st == 'wind' && foe && (b.lands || atk == 'slam') ? (b.t - WIND) / 0.4 : 0 // a ring of dust where it lands
@@ -625,7 +692,7 @@ function actLevel(dt) {
     else if (orb.visible) { orb.position.set((1 - q) * (boss.x + 1.5 * size), mix(from, 0.8, q) + sin(PI * q) * 1.2, mix(-boss.d + zz, -s.d + (b.lands ? -0.3 : 1), q)); orb.scale.setScalar(ease(b.t / 0.8) * 1.5) }
     if (m == 'phase' && s.t > big && s.t < big + 1.7) { const k = (s.t - big) / 1.7; wave.visible = true; wave.position.set(0, 0.25, -boss.d); wave.scale.set(2 + k * 13, 2 + k * 13, 3); wave.material.opacity = 0.7 * (1 - k) } // power ripples out
     const power = won || !foe ? 0 : spec?.melt ? (s.t < 2.4 ? 1 - ease(s.t) : 2 * ease((s.t - 5) / 1.2)) : m == 'phase' ? s.phase - 1 + grow : s.phase // glows more every round
-    aura.material.opacity = power * 0.32; aura.position.set(boss.root.position.x, size * 2.2, boss.root.position.z - 2.5); aura.scale.setScalar(size * 8)
+    aura.material.color.set(boss.kind == 'stag' && s.phase == 1 && !won ? '#86e03c' : '#ffb84d'); aura.material.opacity = power * 0.32; aura.position.set(boss.root.position.x, size * 2.2, boss.root.position.z - 2.5); aura.scale.setScalar(size * 8)
   } else aura.material.opacity = 0, wave.visible = gust.visible = orb.visible = false
   if (boss) actPals(dt)
   actPrizes(dt)
@@ -694,6 +761,7 @@ function camera(dt, k = 1) {
     const mini = e.type == 'mini', D = STOP[e.type], big = foe.hits.length > 1 ? 1 + s.phase * GROW : 0.7
     if (m == 'win') { const a = 0.3 - ease(s.t / 6) * 2.5, w = ease(s.t / 1.8); camAt.set(sin(a) * mix(13, 7, w), 3, z - 1 + cos(a) * mix(13, 7, w)); camTo.set(0.8, mix(3, 1.4, w), z - mix(D * 0.6, 1.2, w)); q = 1.3 }
     else if (m == 'phase') { const low = melting() ? ease((s.t - 0.6) / 1.4) * (1 - ease((s.t - 4) / 1.3)) : 0, H = boss.big * bossScale * (boss.quad ? 4.6 : 4.4), a = mix(-0.75, 0.4, ease(s.t / PHASE)) * CALM, R = H * 1.15 + 4.5; camAt.set(sin(a) * R, mix(1.8, 3, ease(s.t / 5)), -boss.d + cos(a) * R); camTo.set(0, H * mix(0.46, 0.2, low), -boss.d); camAt.y += low * 2.2; q = 2; if (turning()?.hunt) camTo.y += H * 0.2 * ease((s.t - 0.6) / 0.6) * (1 - ease((s.t - 2.7) / 0.3))
+      if (turning()?.sneeze) { const up = 1 - ease((s.t - 0.3) / 0.6) * (1 - ease((s.t - 1.6) / 0.6)); camTo.y += H * 0.2 * up; camAt.x *= 1.22; camAt.z += (camAt.z + boss.d) * 0.22 } // room for the antlers
       if (turning()?.hunt) { const w = ease((s.t - 2.95) / 0.3) * (1 - ease((s.t - 4.7) / 0.7)), far = cam.aspect < 0.8 ? 15 : 13; camAt.lerp(v3.set(sin(a) * far, 9.5, z + cos(a) * far), w); camTo.lerp(v3.set(0, 1.4, z), w); q = 2 + 5 * w } } // stands well back to watch it run // one slow drift around it, never looking away
     else { const len = m == 'intro' ? INTRO : PHASE, p = ease(s.t / (len - 0.8)), turn = m == 'intro' ? PI * 0.8 : 2 * PI, a = 0.25 + turn * (1 - p) * CALM, R = mix(mini ? 8 : 12, D + 7.5, p); camAt.set(sin(a) * R, mix(1.6, 3.6, p) + sin(PI * p) * 3 * big, -boss.d + cos(a) * R); camTo.set(0, mix(4.4 * big * (mini ? 0.9 : 1.2), mini ? 1.9 : 3.8, p), -boss.d + p * D * 0.35); q = 3 }
   } else if (foe) { const a = 0.32 + sin(clock * 0.22) * 0.28 * CALM, mini = e.type == 'mini'; const R = (mini ? 7.6 : 9.6 + s.phase * 1.3) - (hurt ? 0.8 * CALM : 0); camAt.set(sin(a) * R, 3, z + cos(a) * R); camTo.set(0, mini ? 1.5 : 2.9 + s.phase * 0.8, z - STOP[e.type] * 0.6); if (hurt > DOWN - SIT) camTo.set(0, 1.4, z) } // down goes the knight: look there
@@ -742,10 +810,10 @@ function tick(dt) {
   const slow = still > 0 ? dt * 0.15 : dt; still -= dt; clock += slow; if (!loading) game.step(slow)
   for (const e of game.ev.splice(0)) on(e)
   if (map) map.update(clock, s.prog, game.open())
-  if (level) { actHero(slow); actLevel(slow) }
+  if (level) { actHero(slow); queasy(slow); actLevel(slow) }
   actGear(slow)
   if (map || s.mode == 'go') { wave.visible = gust.visible = orb.visible = false; halo.material.opacity = 0 } else actHint()
-  camera(dt); dark(); shadows(slow); sky.update(cam, clock); actCoins(dt); drift(dt); hud(dt); song(dt)
+  camera(dt); dark(); shadows(slow); venom(slow); sky.update(cam, clock); actCoins(dt); drift(dt); hud(dt); song(dt)
   const z = map ? 0 : -s.d - 4; sun.target.position.set(0, 0, z); sun.position.set(-14, 24, z + 14)
   gl.render(scene, cam)
 }
