@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { newGame, minion, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP, DOWN, nips } from './sim.js'
-import { knight, armorPiece, weapon, form, grown, CHANGE, moonball, lavaHand, lavaEye, lavaPool, fireball, shadowWolf, moonEgg, poisonShroom, yarnSun, starPaw, cosmos, vine as root, rootArm, portcullis, leafBlade, kingShadow, tinyKing, umbra, puppet, geos, creature, puff, add, mat, glow } from './models.js'
+import { knight, armorPiece, weapon, form, grown, CHANGE, moonball, lavaHand, lavaEye, lavaPool, fireball, shadowWolf, moonEgg, poisonShroom, yarnSun, starPaw, cosmos, vine as root, rootArm, portcullis, bigClaw, leafBlade, kingShadow, tinyKing, umbra, puppet, geos, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { makeStorm } from './storm.js'
 import { audio, music, sfx, sleep } from './sound.js'
@@ -581,7 +581,9 @@ function throne(dt) { // his lights, puppets, roots and leaves
   }
   if (pyre.visible = fires.k > 0.01) { for (let i = 0; i < PYRE; i++) { const l = (clock * 1.3 + i * 0.618) % 1, a = i * 1.7 + clock * 2.5, R = fires.S * (0.9 - 0.45 * l) * (0.45 + (i * 0.377 % 1) * 0.75); q0.position.set(fires.x + sin(a) * R, l * fires.S * 4.4, fires.z + cos(a) * R); q0.rotation.set(0, a, 0); const k = fires.k * fires.S * (1.15 - l); q0.scale.set(k * 0.75, k * 1.6, k * 0.75); q0.updateMatrix(); pyre.setMatrixAt(i, q0.matrix) } pyre.instanceMatrix.needsUpdate = true }
 }
-// One trick each for the mini bosses. The Gate Knight throws his own gate up into the sky, drops it on us, and hauls it back in by its chain.
+// One trick each for the mini bosses, in place of one of their plain moves.
+const TRICK = { gate: { charge: 'port' }, crab: { slam: 'dig' } }
+// The Gate Knight throws his own gate up into the sky, drops it on us, and hauls it back in by its chain.
 const gate = portcullis(), blot = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#0b0a12', transparent: true, depthWrite: false })), LINKS = 24, links = new T.InstancedMesh(geos.hoop, mat('#4a5663'), LINKS), hearth = glow('#ffb84a', 1, 0), landed = new T.Vector3(), belly = new T.Vector3()
 links.frustumCulled = false; links.castShadow = true; scene.add(gate, blot, links, hearth); let portT = -1, held = false
 function tricks(dt) {
@@ -607,6 +609,32 @@ function tricks(dt) {
   // the chain, link by link
   q1.set(0, 1.5, 0).applyEuler(gate.rotation).multiplyScalar(gate.scale.x).add(o); belly.y += 0.9 * S; const slack = t > WIND ? 0.5 * (1 - haul) * (t > H ? 0 : 1) : 0, L = belly.distanceTo(q1) / LINKS; dir3.subVectors(q1, belly).normalize()
   for (let i = 0; i < LINKS; i++) { const q = (i + 0.5) / LINKS; q0.position.lerpVectors(belly, q1, q); q0.position.y -= sin(PI * q) * slack; q0.quaternion.setFromUnitVectors(upY, dir3); q0.rotateY(i % 2 * PI / 2); q0.scale.set(0.11, max(0.13, L * 0.75), 0.13); q0.updateMatrix(); links.setMatrixAt(i, q0.matrix) } links.instanceMatrix.needsUpdate = true
+}
+// The Giant Crab shuffles into the ground, comes at us with only its crystals showing, and snaps its huge claw shut from below.
+const pincer = bigClaw(), mound = new T.Group(); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.25 + i * 0.09; add(mound, 'rock', i % 3 ? '#7c766a' : '#968f80', [sin(a) * r, 0, cos(a) * r], 0.42 - i * 0.022, [i, i * 2, 0]) } scene.add(pincer, mound); let digT = -1, dug = false
+function burrow(dt) {
+  pincer.visible = mound.visible = false; if (boss?.kind != 'crab') { digT = -1; return }
+  const p = boss, r = p.root, S = r.scale.x, b = s.beat, was = digT; p.body.rotation.z = p.body.rotation.y = 0;
+  if (!game.foe() || p.friend || s.mode != 'beat') { digT = -1; return }
+  if (p.hot == 'dig') { digT = b.t; dug = b.lands; if (digT < WIND) landed.set(0, 0, -s.d - (dug ? 0.3 : 2.1)) } else if (digT >= 0) digT += dt
+  if (digT < 0) return
+  const t = digT, hit = T => was < T && t >= T || (was > t && t >= T), hold = WIND + (dug ? 1.3 : 0.6), rise = ease((t - hold) / 0.38), down = ease(t / 0.36), go = ease((t - 0.36) / 0.56), under = ease((t - 0.86) / 0.14)
+  if (t > hold + 0.4) { digT = -1; return }
+  const home = q1.copy(r.position), wig = sin(t * 44) * (t < 0.4 || rise > 0 ? 1 - rise : 0)
+  if (rise > 0) { r.position.y = -3.4 * S * (1 - rise) + 0.7 * sin(PI * clamp((t - hold - 0.12) / 0.28)) } // pops back up where it began
+  else { r.position.lerpVectors(home, landed, go); r.position.x += sin(PI * go) * 1.5 * way() + sin(t * 17) * 0.12 * go; r.position.y = (-2.42 * down - 1.1 * under) * S }
+  p.body.rotation.z = wig * 0.07; p.body.rotation.y = wig * 0.1
+  if (hit(0.03)) sfx.gurgle(); if (hit(0.4)) sfx.slink(); if (hit(hold + 0.05)) { sfx.plop(3); burst(v3.copy(home).setY(0.3), 26, 5, 2, DUST) } if (t < 0.36) burst(v3.copy(r.position).setY(0.3), 2, 4, 1.4, DUST)
+  if (t > 0.3 && t < WIND) { // the ground heaves over it
+    mound.visible = true; mound.position.copy(r.position).setY(0.02 + 0.06 * sin(t * 40)); mound.rotation.y = t * 5; mound.scale.setScalar(ease((t - 0.3) / 0.12) * (1 + under * 0.5 + (t > 1) * 0.25 * abs(sin(t * 34)))); burst(v3.copy(r.position).setY(0.2), 1, 3, 1.5, DUST)
+    const m = marks[2], k = ease((t - 0.5) / 0.5); m.visible = true; m.position.copy(landed).setY(0.12); m.scale.setScalar(mix(3.2, 1.5, k)); m.material.opacity = 0.8 * k
+  }
+  const up = ease((t - WIND + 0.1) / 0.12), back = ease((t - hold) / 0.25), w = t - WIND
+  if (pincer.visible = up > 0 && back < 1) { // wide open on the way up, then snap. And again, twice, to be sure
+    const snap_ = w < 0.05 ? 0 : w < 0.13 ? (w - 0.05) / 0.08 : dug && w > 0.32 && w < 0.92 ? abs(cos((w - 0.32) * PI / 0.3)) : 1; pincer.position.copy(landed); pincer.position.y = -4.4 * (1 - up) - 4.4 * back + 0.5 * sin(PI * clamp((w + 0.04) / 0.2)); pincer.rotation.set(0, 0.25 * way() + sin(w * 5) * 0.12, sin(w * 24) * 0.09 * exp(-4 * max(0, w))); pincer.jaws[0].rotation.z = mix(-0.7, 0, snap_); pincer.jaws[1].rotation.z = mix(0.85, 0, snap_)
+  }
+  if (t >= WIND && back < 1) { mound.visible = true; mound.position.copy(landed).setY(-0.05); mound.scale.setScalar(1.75 * (1 - back)) } // what it broke through
+  if (hit(WIND)) { sfx.thud(); burst(v3.copy(landed).setY(0.4), 40, 7, 2, DUST) } for (const T of dug ? [0.12, 0.6, 0.9] : [0.12]) if (hit(WIND + T)) sfx.snap()
 }
 // gold: coins pop out, hang for a moment, then fly to the knight and count up at the top of the screen
 const COINS = 60, coinMesh = new T.InstancedMesh(new T.CylinderGeometry(0.24, 0.24, 0.06, 14).rotateX(PI / 2), new T.MeshStandardMaterial({ color: '#ffc93c', emissive: '#c98a10', emissiveIntensity: 1, metalness: 0.5, roughness: 0.35 }), COINS)
@@ -977,10 +1005,10 @@ function actLevel(dt) {
     if (won) { boss.friend = 1; const q = m == 'win' ? ease((s.t - 0.4) / 1.2) : 1; size = mix(boss.big * grew(boss.phase || 0), boss.big * 0.38, q)  }
     else boss.phase = s.phase
     // lunges until its front meets the knight; when the knight rolls clear it falls short
-    boss.hot = foe && m == 'beat' && b?.st == 'wind' && ((boss.kind == 'giant' && s.phase == 1) || (boss.kind == 'stag' && s.phase > 0) || (boss.kind == 'wolf' && s.phase == 2 && b.atk == 'sweep') || (boss.kind == 'dragon' && (s.phase == 1 || (s.phase == 2 && b.atk != 'sweep'))) || (boss.kind == 'lion' && (s.phase == 2 || (s.phase == 1 && (b.atk == 'slam' || (s.turns >> 1) % 2))))) ? b.atk : foe && m == 'beat' && b?.st == 'wind' && boss.kind == 'king' ? (s.phase == 1 ? 'puppet' : s.phase ? { slam: 'roots', orb: 'leaves' }[b.atk] || '' : s.turns % 2 ? '' : 'melt') : foe && m == 'beat' && b?.st == 'wind' && boss.kind == 'gate' && b.atk == 'charge' ? 'port' : '' // new tricks: lava and poison in the giant's and the stag's round two, the pack in the wolf's round three, the dragon's storm
-    const rakes = boss.kind == 'dragon' && b?.st == 'wind' && b.atk == 'sweep' && s.phase != 1, stays = rakes || b?.atk == 'orb' || boss.hot == 'sweep' || boss.hot == 'port' || (boss.kind == 'stag' && boss.hot == 'slam') || ((boss.kind == 'lion' || boss.kind == 'king') && !!boss.hot); boss.rake = rakes ? (s.turns % 2 ? 1 : -1) : 0 // a dragon breathes from where it is, from one side to the other
+    boss.hot = foe && m == 'beat' && b?.st == 'wind' && ((boss.kind == 'giant' && s.phase == 1) || (boss.kind == 'stag' && s.phase > 0) || (boss.kind == 'wolf' && s.phase == 2 && b.atk == 'sweep') || (boss.kind == 'dragon' && (s.phase == 1 || (s.phase == 2 && b.atk != 'sweep'))) || (boss.kind == 'lion' && (s.phase == 2 || (s.phase == 1 && (b.atk == 'slam' || (s.turns >> 1) % 2))))) ? b.atk : foe && m == 'beat' && b?.st == 'wind' && boss.kind == 'king' ? (s.phase == 1 ? 'puppet' : s.phase ? { slam: 'roots', orb: 'leaves' }[b.atk] || '' : s.turns % 2 ? '' : 'melt') : foe && m == 'beat' && b?.st == 'wind' && TRICK[boss.kind]?.[b.atk] || '' // new tricks: lava and poison in the giant's and the stag's round two, the pack in the wolf's round three, the dragon's storm
+    const rakes = boss.kind == 'dragon' && b?.st == 'wind' && b.atk == 'sweep' && s.phase != 1, stays = rakes || b?.atk == 'orb' || boss.hot == 'sweep' || (TRICK[boss.kind] && boss.hot) || (boss.kind == 'stag' && boss.hot == 'slam') || ((boss.kind == 'lion' || boss.kind == 'king') && !!boss.hot); boss.rake = rakes ? (s.turns % 2 ? 1 : -1) : 0 // a dragon breathes from where it is, from one side to the other
     const far = !foe || !b ? 0 : stays ? 0.7 : max(1, STOP[e.type] - size * (boss.quad ? 2 : 1.5) - (heroSize - 1) * 0.5) * (b.lands && !(boss.kind == 'stag' && boss.hot && s.phase == 1) ? 1 : 0.55)
-    const early = boss.hot == 'slam' && boss.kind == 'stag', pose = early ? { ...b, t: b.t < STOMP ? b.t * WIND / STOMP : b.t + WIND - STOMP } : boss.kind == 'lion' && boss.hot ? { ...b, atk: s.phase == 1 ? (b.atk == 'slam' ? 'slam' : 'orb') : { charge: 'slam', slam: 'charge', orb: 'orb' }[b.atk] } : boss.hot == 'puppet' ? { ...b, atk: 'orb' } : boss.hot == 'port' ? { ...b, atk: 'slam' } : b // the poison stag stomps well before the beat, and leaves the rest to its mushrooms
+    const early = boss.hot == 'slam' && boss.kind == 'stag', pose = early ? { ...b, t: b.t < STOMP ? b.t * WIND / STOMP : b.t + WIND - STOMP } : boss.kind == 'lion' && boss.hot ? { ...b, atk: s.phase == 1 ? (b.atk == 'slam' ? 'slam' : 'orb') : { charge: 'slam', slam: 'charge', orb: 'orb' }[b.atk] } : boss.hot == 'puppet' ? { ...b, atk: 'orb' } : boss.hot == 'port' ? { ...b, atk: 'slam' } : boss.hot == 'dig' ? { ...b, atk: 'dig' } : b // the poison stag stomps well before the beat, and leaves the rest to its mushrooms
     const go = actCreature(boss, dt, size, foe && b ? pose : spec?.snuff ? (s.t > 0.5 && s.t < 2.4 ? { st: 'wind', atk: 'orb', t: clamp((s.t - 0.5) / 0.5) * 0.68 } : s.t > 5.2 && s.t < 6.9 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.2) / 0.6) * 0.68 } : null) : spec?.grab ? (s.t > 1.35 && s.t < 2.75 ? { st: 'hit', dodge: 1, t: 0.5 * ease((s.t - 1.35) / 0.3), dur: 1 } : s.t > 3.1 && s.t < 3.7 ? { st: 'wind', atk: 'charge', t: WIND } : s.t > 5.95 && s.t < 7.1 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.95) / 0.55) * 0.68 } : null) : spec?.yarn ? (s.t > 2.65 && s.t < 4.4 ? { st: 'wind', atk: 'charge', t: WIND } : s.t > 5.95 && s.t < 7 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.95) / 0.6) * 0.68 } : null) : spec?.dots ? (s.t > 6.3 && s.t < 7.2 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 6.3) / 0.5) * 0.68 } : null) : spec?.climb || spec?.spin ? (s.t > 5.3 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.3) / 0.7) * 0.68 } : null) : spec?.hunt ? (s.t > 3.2 && s.t < 4.95 ? { st: 'wind', atk: 'charge', t: WIND } : s.t > 5.6 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.6) / 0.7) * 0.68 } : null) : spec?.mount ? (s.t > 5.75 && s.t < 6.95 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.75) / 0.6) * 0.68 } : null) : spec?.sneeze ? (s.t > 6.15 && s.t < 7 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 6.15) / 0.6) * 0.68 } : null) : spec?.pack ? (s.t > 5.5 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.5) / 0.6) * 0.68 } : null) : spec && s.t > 4.6 && s.t < (spec.melt ? 6.3 : 6.6) ? { st: 'wind', atk: 'slam', t: clamp((s.t - 4.6) / 0.8) * 0.68 } : null, far), fwd = boss.fwd = mix(boss.fwd || 0, go, 1 - exp(-35 * dt)), near = far && !stays ? clamp(fwd / far) : 0
     // prowls from side to side, always watching the knight; holds still to attack
     const prowl = foe && m == 'beat' && !won, moving = prowl && (b.st != 'wind' || b.t > WIND + 0.5) && s.idle < 25
@@ -994,7 +1022,7 @@ function actLevel(dt) {
     const style = foe && b?.dodge ? dodgeStyle(boss) : '', dg = style ? sin(PI * clamp(b.t / b.dur)) : 0; if (style) b.side ??= boss.x > 0 ? -1 : 1
     let z = -boss.d + (won ? 0 : fwd - knock + boss.step - dg * (style == 'guard' ? 0.5 : 1.2)), y = moving ? abs(sin(clock * 4.5)) * 0.22 * steps : 0
     y += dg * (style == 'swoop' ? 2.4 : style == 'aside' ? 1.3 : 0)
-    if (foe && b?.st == 'wind' && b.atk == 'slam') y += sin(PI * clamp((pose.t - WIND + 0.4) / 0.38)) * 0.9 // leaps, and lands on the beat
+    if (foe && b?.st == 'wind' && b.atk == 'slam' && boss.hot != 'dig') y += sin(PI * clamp((pose.t - WIND + 0.4) / 0.38)) * 0.9 // leaps, and lands on the beat
     // How a boss changes, all in plain sight: it sinks to the ground, beaten; then the new power spreads over it, piece by piece; then it rises.
     const h = boss.head; if (h) boss.headX ??= h.rotation.x // the twins have two
     if (!spec) boss.slump = 0
@@ -1190,7 +1218,7 @@ function tick(dt) {
   if (level) { actHero(slow); queasy(slow); actLevel(slow) }
   actGear(slow)
   if (map || s.mode == 'go') { wave.visible = gust.visible = orb.visible = false; halo.material.opacity = 0 } else actHint()
-  camera(dt); dark(); shadows(slow); venom(slow); sky.update(cam, clock); actCoins(dt); drift(dt); blizzard(slow); toybox(slow); throne(slow); tricks(slow); hud(dt); song(dt)
+  camera(dt); dark(); shadows(slow); venom(slow); sky.update(cam, clock); actCoins(dt); drift(dt); blizzard(slow); toybox(slow); throne(slow); tricks(slow); burrow(slow); hud(dt); song(dt)
   const z = map ? 0 : -s.d - 4; sun.target.position.set(0, 0, z); sun.position.set(-14, 24, z + 14)
   gl.render(scene, cam)
 }

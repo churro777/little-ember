@@ -288,6 +288,16 @@ const grate = (g, m, n = 1, gap = 0.26) => { for (let i = -n; i <= n; i++) { con
 export function portcullis() { // the gate knight's own gate, once it is out. Stands on its spikes
   const g = new T.Group(), iron = mat('#38434f'); grate(g, iron, 2, 0.22); add(g, 'box', '#8a5a34', [0, 1.46, 0], [1.3, 0.2, 0.2]); for (const x of [-0.5, 0, 0.5]) add(g, 'ball', gold(), [x, 1.46, 0.11], 0.06); fuse({ root: g, grow: [] }); return g
 }
+export function bigClaw() { // the old crab's huge claw, straight up out of the ground. jaws: open them with rotation.z
+  const g = new T.Group(), m = mat('#cf6a50'), m2 = mat('#f0b48a'), shell = mat('#a34a48'), bone_ = mat('#f3e3c8'), weed = mat('#4f8a72')
+  add(g, 'pole', m, [0, -0.2, 0], [0.5, 2, 0.46]); add(g, 'ball', m, [0.08, 1.25, 0], [0.95, 0.8, 0.6]); add(g, 'hoop', shell, [0, 0.42, 0], [0.56, 0.52, 1.5], [Math.PI / 2, 0, 0])
+  for (const [x, y, z, r] of [[-0.6, 1.05, 0.3, 0.3], [0.75, 1.1, 0.25, 0.36], [0.15, 0.85, 0.46, 0.26], [0.9, 1.55, 0, 0.36], [0, 1.4, -0.45, 0.5]]) add(g, 'crag', shell, [x, y, z], r, [x * 3, y, z * 4]); for (const k of [-1, 1]) for (let i = 0; i < 2; i++) tuft(g, bone_, [k * 0.85, 0.85 + i * 0.35, 0], [k, 0.1 + i * 0.3, 0], 0.13, 0.4)
+  const half = (c, k, w, h, thick, pts) => { const q = new T.Shape(pts.map(([x, y]) => new T.Vector2(k * x * w, y * h))), o = new T.Mesh(new T.ExtrudeGeometry(q, { depth: thick, bevelThickness: thick * 0.45, bevelSize: 0.13, bevelSegments: 1, curveSegments: 1 }).translate(0, 0, -thick / 2), c); o.castShadow = o.receiveShadow = true; return o }
+  g.jaws = [1, -1].map(k => { // two solid halves that close into a ring, teeth cut into the inside
+    const j = group(g, k > 0 ? 0.2 : -0.35, 1.5, 0), out = [[-0.2, -0.25], [0.5, -0.3], [1, 0.35], [1.15, 1.05], [0.98, 1.75], [0.5, 2.3], [-0.12, 2.62]], teeth = [[0.12, 2.1], [0.36, 1.72], [0.2, 1.52], [0.42, 1.36], [0.22, 1.12], [0.38, 0.95], [0.16, 0.72], [0.22, 0.5], [-0.2, 0.3]]
+    j.add(k > 0 ? half(m, 1, 1.05, 1, 0.5, [...out, ...teeth]) : half(m2, -1, 0.72, 0.86, 0.36, [...out, ...teeth])); if (k > 0) for (const [x, y, r] of [[1.12, 0.6, 0.3], [1.2, 1.2, 0.28], [0.98, 1.8, 0.24], [0.62, 0.5, 0.34]]) for (const z of [-0.22, 0.22]) add(j, 'crag', shell, [x, y, z], [r, r * 1.1, r * 0.8], [x * 3, y * 2, z * 9]); return j })
+  for (const a of [0.6, 2, 3.6, 5]) add(g, 'ball', weed, [Math.sin(a) * 0.6, 0.35, Math.cos(a) * 0.55], [0.1, 0.42, 0.06], [0, a, 0]); fuse({ root: g, grow: [] }); return g
+}
 export function kingShadow() { // the king, lying flat on the ground as a shadow. Feet at 0, head towards +z
   const g = new T.Group(), half = [[0, 0], [0.35, 0], [0.5, 0.12], [0.32, 0.55], [1.15, 0.7], [0.92, 1.6], [0.74, 2.35], [1.55, 2.5], [1.02, 2.9], [1.32, 3.4], [0.45, 3.1], [0.42, 3.5], [0.46, 3.85], [0.6, 4.55], [0.28, 4.1], [0, 4.85]], q = new T.Shape(); half.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); for (const [x, y] of [...half].reverse().slice(1, -1)) q.lineTo(-x, y)
   const put = (geo, c, y) => { const o = new T.Mesh(geo.rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: T.DoubleSide })); o.position.y = y; g.add(o); return o }
