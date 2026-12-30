@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { newGame, minion, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP, DOWN, nips } from './sim.js'
-import { knight, armorPiece, weapon, form, grown, CHANGE, blade, moonball, lavaHand, fireball, creature, puff, add, mat, glow } from './models.js'
+import { knight, armorPiece, weapon, form, grown, CHANGE, blade, moonball, lavaHand, lavaEye, lavaPool, fireball, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { audio, music, sfx, sleep } from './sound.js'
 
@@ -78,7 +78,39 @@ function molten(b) { // the heart of the mountain: each old move has caught fire
   })
   if (b.atk == 'slam' && now(WIND)) { sfx.lava(); splash(0, z, 10, 5); flows = Array.from({ length: 7 }, (_, i) => ({ x: 0, z, a: i / 7 * 2 * PI + 0.45, l: 1, d: 0 })) } // the ground cracks, and lava runs out every way
 }
+// The giant's last change. It melts into a pool, and its eye goes last. The pool turns to dark crust. Light comes down from the sky and cracks it open,
+// a golden tree grows out, and then the ground lifts: the tree is on somebody's back.
+const fxMat = c => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending })
+const REVEAL = 6.3, pool = lavaPool(), eye = lavaEye(), beam = new T.Group(), eyeAt = new T.Vector3(), CRUST = new T.Color('#5e4a44'), OCHRE = new T.Color('#c98a24'), melting = () => s.mode == 'phase' && !!boss && !!CHANGE[boss.kind][s.phase - 1]?.melt
+for (const [r, o] of [[1, 0.035], [0.82, 0.04], [0.64, 0.045], [0.46, 0.055], [0.3, 0.07], [0.16, 0.1]]) { const m = new T.Mesh(new T.CylinderGeometry(r * 0.75, r, 40, 28, 1, true).translate(0, 20, 0), fxMat('#ffe6a0')); m.material.fog = false; m.o = o; beam.add(m) } const shaft = glow('#ffe08a', 1, 0); scene.add(pool, eye, beam, shaft)
+function remelt(dt) { // the ground and the sky; meltBody does the giant itself
+  const on = melting(), t = s.t, now = T => t >= T && t - dt < T, dim = on ? ease((t - 1.7) / 0.8) * (1 - ease((t - 3) / 0.7)) : 0; hemi.intensity = 1.5 * (1 - 0.6 * dim); sun.intensity = 2.6 * (1 - 0.75 * dim)
+  pool.visible = eye.visible = beam.visible = shaft.visible = on; if (!on) return
+  const z = -boss.d, size = boss.big * bossScale, cold = ease((t - 1.9) / 0.8), gilt = ease((t - 3.5) / 1.2), lit = ease((t - 2.9) / 0.3) * (1 - ease((t - REVEAL) / 0.9)), wide = size * 2.5 * ease((t - 0.35) / 1.6) * (1 - ease((t - 5.6) / 1.2))
+  pool.position.set(0, 0.05, z); pool.scale.set(max(0.001, wide), size * (0.35 + 1.2 * cold), max(0.001, wide)); pool.skin.color.copy(HOT[1]).lerp(CRUST, cold).lerp(OCHRE, gilt * 0.75); pool.skin.emissive.copy(pool.skin.color); pool.skin.emissiveIntensity = mix(0.95 + sin(t * 6) * 0.08, 0.04, cold) + gilt * 0.35
+  pool.cracks.scale.setScalar(max(0.001, ease((t - 3.2) / 0.8) * 0.97)); pool.cracks.visible = t > 3.2
+  if (t > 0.3 && t < 1.8 && Math.random() < dt * 30) { const a = Math.random() * 6.3, r = size * (0.4 + Math.random() * 0.8); blob(sin(a) * r, size * (1.5 + Math.random()) * (1 - t / 2), z + cos(a) * r, 0.16 + Math.random() * 0.14, 1.2, [sin(a), 0.5, cos(a)]) } // it drips
+  const p = ease((t - 0.75) / 0.8), shut = t > 1.75 && t < 1.87 ? 0.1 : 1 - ease((t - 2.2) / 0.2); eye.visible = t > 0.75 && t < 2.45 // left floating on the lava: looks about, blinks, and shuts
+  if (t < 0.75 || eyeAt.z == 0) boss.belly.getWorldPosition(eyeAt); eye.position.set(mix(eyeAt.x, 0, p), mix(eyeAt.y, 0.32 * size, p) - ease((t - 2.2) / 0.25) * 0.4 * size + sin(t * 5) * 0.05, mix(eyeAt.z, z + 0.9 * size, p)); eye.rotation.set(-0.5 * p, sin(t * 4.5) * 0.45 * p, sin(t * 3) * 0.12 * p); eye.scale.set(size, max(0.001, size * shut), size)
+  const w = size * 1.25 * mix(0.25, 1, ease((t - 3) / 1)) * (1 + sin(t * 9) * 0.02); beam.position.set(0, mix(38, 0, ease((t - 2.9) / 0.3)), z); beam.scale.set(w, 1, w); beam.rotation.y = t * 0.3; for (const m of beam.children) m.material.opacity = m.o * lit; shaft.position.set(0, 0.6 * size, z + 0.5); shaft.scale.setScalar(size * 5); shaft.material.opacity = 0.4 * lit
+  if (now(0.15) || now(0.9)) sfx.lava(); if (now(2.25)) sfx.splat(); if (now(2.95)) { sfx.open(); sky.look(s.region, 1) } if (now(3.2)) burst(v3.set(0, 0.4, z), 30, 4, 1.6)
+  if (t > 1.9 && t < 4.95) { chunkMat.color.set('#85716a'); chunks.forEach((c, i) => { const a = i * 2.4, r = Math.sqrt((i + 0.4) / 26) * wide * 0.86, k = size * (0.3 + i % 4 * 0.06) * ease((t - 1.95 - i * 0.02) / 0.4); c.l = 0; c.visible = k > 0.001; c.position.set(sin(a) * r, 0.1, z + cos(a) * r); c.rotation.set(0.12 * sin(i * 3), a, 0.12 * cos(i * 5)); c.scale.set(k * 1.25, k * 0.3, k) }) } // plates of crust
+  if (now(4.95)) { smash(v3.set(0, 0, z)); sfx.thud(); chunkMat.color.set('#85716a'); chunks.forEach((c, i) => { const a = i * 2.4; c.r *= size * 0.8; c.position.x = sin(a) * size * 1.2; c.position.z = z + cos(a) * size * 1.2 }) } // the crust breaks
+  if (t > 3.9 && t < 6.4 && Math.random() < dt * 14) burst(v3.set((Math.random() - 0.5) * size * 3, t < 4.8 ? size : size * 3, z), 2, 1.5, 1.6)
+}
+function meltBody(size) { // t < 2.4: slumps, turns to lava from the top down, runs into the ground. Later: rises, tree first
+  const t = s.t, r = boss.root, soft = ease((t - 0.35) / 1.5), up = ease((t - 4.9) / 1.2), tree = boss.tree
+  if (t < 2.4) {
+    r.scale.set(size * (1 + 0.45 * soft), size * (1 - 0.68 * soft), size * (1 + 0.45 * soft)); r.position.y -= ease((t - 0.8) / 1.1) * 1.9 * size
+    boss.flames.forEach(f => f.scale.setScalar(max(0.001, 1 - ease(t / 0.9)))); boss.belly.visible = t < 0.75
+    for (const m of boss.skins) { const { u } = m.userData; u.uB.value.set(HOT[1].r, HOT[1].g * 0.8, HOT[1].b, 0.75); u.uAt.value.set(r.position.x, 4.2 * size, -boss.d); u.uR.value = ease((t - 0.15) / 1.3) * 6.5 * size; u.uRim.value.copy(HOT[0]) }
+  } else {
+    r.visible = t > 3.7; boss.belly.visible = true; r.position.y = -3.4 * size * (1 - up) + (t > 4.8 && t < 6 ? sin(t * 45) * 0.04 * size : 0); r.position.x += t > 4.75 && t < 5.9 ? sin(t * 38) * 0.05 * size : 0
+    const bud = ease((t - 3.75) / 0.3) * 0.22, big = ease((t - 4.25) / 0.55); tree.scale.setScalar(max(0.001, mix(bud, 1, big) + 0.12 * sin(PI * big))); tree.rotation.z = sin(t * 14) * 0.14 * bud * 4 * (1 - big); boss.orbit.scale.setScalar(max(0.001, ease((t - REVEAL + 0.3) / 0.7)))
+  }
+}
 function lava(dt) {
+  remelt(dt)
   if (boss?.kind == 'giant' && s.phase == 1 && s.mode == 'beat' && Math.random() < dt * 3) { const k = Math.random() < 0.5 ? 1 : -1; boss[k > 0 ? 'armL' : 'armR'].localToWorld(tip.set(k * 0.05, 1.4, 0)); blob(tip.x, tip.y, tip.z, 0.13, 1.5, [k * Math.random() * 1.5, 3 + Math.random() * 2, Math.random()]) } // always simmering
   for (const f of flows) { f.l -= dt * 1.1; const v = 9 * max(0, f.l); f.a += sin(clock * 7 + f.a * 9) * 2.4 * dt; f.x += sin(f.a) * v * dt; f.z += cos(f.a) * v * dt; if ((f.d += v * dt) > 0.3) { f.d = 0; blob(f.x, 0.04, f.z, 0.26 + 0.42 * f.l, 1.6 + f.l) } } flows = flows.filter(f => f.l > 0)
   for (const o of balls) {
@@ -126,7 +158,6 @@ function actCoins(dt) {
 }
 
 // things a baddie sends at the knight: a ripple, a gust of light, a glowing ball
-const fxMat = c => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending })
 const wave = new T.Mesh(new T.TorusGeometry(1, 0.05, 6, 48), fxMat('#ffd58a')); wave.rotation.x = PI / 2
 const gust = new T.Mesh(new T.TorusGeometry(2.2, 0.16, 6, 28, PI), fxMat('#ffe9b8')); gust.rotation.x = PI / 2
 const orb = new T.Group(); add(orb, 'ball', mat('#ffd27a', 2), [0, 0, 0], 0.32); orb.add(glow('#ffbe55', 2.6)); scene.add(wave, gust, orb)
@@ -221,7 +252,7 @@ function on(e) {
   else if (e.type == 'gold') { if (e.from == 'chest') spill(v3.set(0, 0.8, -s.enc[s.i].d), e.n, 0.35); else if (e.from == 'boss') spill(v3.copy(boss.root.position).setY(3), e.n, 0.3); else spill(v3.copy(hero.root.position).setY(0.8), e.n) }
   else if (e.type == 'prize') { if (e.prize == 'armor') { const k = (s.armor - 1) % 4, shiny = s.armor > 4; prizes['armor' + k].shiny(shiny); banner((shiny ? 'GOLDEN ' : '') + ARMOR[k], 2.2) } else if (e.prize == 'weapon') { const p = prizes.weapon; if (p.children[1]) p.remove(p.children[1]); const w = weapon(s.weapon); w.rotation.x = -PI / 2; w.position.y = -0.6; p.add(w); banner(s.weapon.name + ' ' + s.weapon.type, 2.2) } else banner(PRIZE[e.prize], 2); if (e.prize == 'buddy' && buds.length < 3) { const f = puff(s.region, { ...minion(s.region), color: ['#ffd166', '#ff9ec4', '#8fe0ff'][buds.length] }); f.root.position.set(0, 0.6, -s.enc[s.i].d); f.hop = 1; scene.add(f.root); buds.push(f) } }
   else if (e.type == 'intro') sfx.intro()
-  else if (e.type == 'phase') { sfx.phase(); s.phase == 1 ? sky.look(5, 0.2) : sky.look(s.region, 1); // night falls, then a golden dawn
+  else if (e.type == 'phase') { sfx.phase(); s.phase == 1 ? sky.look(5, 0.2) : melting() || sky.look(s.region, 1); // night falls, then a golden dawn
      burst(boss.root.position, 40, 6, 2)
     if (s.region == LAST && s.phase == 2) KINDS.forEach((k, i) => addFriend(k, [-4.2, 4.2, -6.8, 6.8, 9][i], -s.d - [0, 0, 1.5, 1.5, 3][i], 0.5)) }
   else if (e.type == 'win') { sfx.win(); sky.look(s.region, 1); burst(v3.copy(boss.root.position).setY(3), 80, 6, 2.2); if (s.enc[s.i].type == 'boss' && s.region < LAST) sky.tree((game.embers() + (s.prog[s.region] < 3 ? 1 : 0)) / 5, false) }
@@ -452,7 +483,7 @@ function actLevel(dt) {
   for (const f of foes) actMinion(f, dt)
   if (boss) {
     const fighting = foe && m != 'win', here = foe && (m == 'beat' || m == 'intro' || m == 'phase' || m == 'win' || m == 'end')
-    const wantScale = foe ? 1 + s.phase * GROW : 1, spec = m == 'phase' ? CHANGE[boss.kind][s.phase - 1] : null, t0 = spec?.start || 1.6, change = spec ? clamp((s.t - t0) / 3.4) : 1, grow = ease(change)
+    const wantScale = foe ? 1 + s.phase * GROW : 1, spec = m == 'phase' ? CHANGE[boss.kind][s.phase - 1] : null, big = spec?.melt ? REVEAL : 5.2, t0 = spec?.start || 1.6, change = spec?.melt ? +(s.t > 2.4) : spec ? clamp((s.t - t0) / 3.4) : 1, grow = ease(change)
     bossScale = m == 'phase' ? mix(1 + (s.phase - 1) * GROW, wantScale, grow) : wantScale
     let size = boss.big * bossScale
     const won = (m == 'win' || m == 'end' || boss.friend) && (here || boss.friend)
@@ -462,7 +493,7 @@ function actLevel(dt) {
     boss.hot = boss.kind == 'giant' && s.phase == 1 && foe && m == 'beat' && b?.st == 'wind' ? b.atk : '' // round two of the giant: lava moves
     const rakes = boss.kind == 'dragon' && b?.st == 'wind' && b.atk == 'sweep', stays = rakes || b?.atk == 'orb' || boss.hot == 'sweep'; boss.rake = rakes ? (s.turns % 2 ? 1 : -1) : 0 // a dragon breathes from where it is, from one side to the other
     const far = !foe || !b ? 0 : stays ? 0.7 : max(1, STOP[e.type] - size * (boss.quad ? 2 : 1.5) - (heroSize - 1) * 0.5) * (b.lands ? 1 : 0.55)
-    const go = actCreature(boss, dt, size, foe && b ? b : spec && s.t > 4.6 && s.t < 6.6 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 4.6) / 0.8) * 0.68 } : null, far), fwd = boss.fwd = mix(boss.fwd || 0, go, 1 - exp(-35 * dt)), near = far && !stays ? clamp(fwd / far) : 0
+    const go = actCreature(boss, dt, size, foe && b ? b : spec && s.t > 4.6 && s.t < (spec.melt ? REVEAL : 6.6) ? { st: 'wind', atk: 'slam', t: clamp((s.t - 4.6) / 0.8) * 0.68 } : null, far), fwd = boss.fwd = mix(boss.fwd || 0, go, 1 - exp(-35 * dt)), near = far && !stays ? clamp(fwd / far) : 0
     // prowls from side to side, always watching the knight; holds still to attack
     const prowl = foe && m == 'beat' && !won, moving = prowl && (b.st != 'wind' || b.t > WIND + 0.5) && s.idle < 25
     if (moving) boss.pace = (boss.pace || 0) + dt
@@ -480,14 +511,14 @@ function actLevel(dt) {
     const h = boss.head; if (h) boss.headX ??= h.rotation.x // the twins have two
     if (!spec) boss.slump = 0
     if (spec) {
-      const down = ease(s.t / 1.1) * (1 - ease((s.t - 4.5) / 1)), lift = spec.prop == 'moon' ? 1.2 : t0 + 0.6
+      const down = ease(s.t / 1.1) * (1 - ease((s.t - (spec.melt ? 5 : 4.5)) / 1)), lift = spec.prop == 'moon' ? 1.2 : spec.melt ? 5 : t0 + 0.6
       y -= down * size * (boss.sink || (boss.quad ? 0.72 : 0.58)); lean(boss.root, 'x', down * (boss.quad ? 0.06 : 0.16), dt); boss.slump = down; boss.legs.forEach((l, i) => { if (boss.waist && l.low) { l.rotation.x = down * 0.1; l.low.rotation.x = down * 1.5 } else l.rotation.x = down * (boss.quad && i < 2 ? -1.1 : 1.1) }) // on its knees
       boss.neck?.forEach((g, i) => { g.rotation.x += down * (i < boss.neck.length - 1 || !i ? 0.22 : -0.2) })
       h.rotation.x = boss.headX + 0.55 * ease(s.t / 0.9) - 1.05 * ease((s.t - lift) / 1) + 0.5 * ease((s.t - 6.3) / 0.9)
       const p = props[spec.prop]; if (p) { p.visible = true
         if (spec.prop == 'moon') { const q = ease((s.t - 1.3) / 1.7), gulp = ease((s.t - 2.75) / 0.5); boss.jaw.localToWorld(tip.set(0, 0.2, 0.9)); p.position.set(mix(5, tip.x, q), mix(17, tip.y, q), mix(-boss.d - 6, tip.z, q)); p.scale.setScalar(max(0.001, size * mix(1.5, 0.55, q) * (1 - gulp))) }
         else { const out = ease((s.t - 1.5) / 1.4), up = ease((s.t - 2.9) / 1.3); tip.set(0, mix(2.9, 5.2, up), mix(0.4, 1.9, out) - up * 0.6); boss.body.localToWorld(tip); p.position.copy(tip); p.rotation.set(PI / 2 * (1 - up), up * 2 * PI, 0); p.scale.setScalar(max(0.001, size * 0.8 * ease((s.t - 1.4) / 0.5) * (1 - ease((s.t - 5.4) / 0.8)))) } }
-      if (s.t >= 5.2 && s.t - dt < 5.2) { sfx.thud(); burst(v3.set(0, 1, -boss.d), 40, 6, 2) }
+      if (s.t >= big && s.t - dt < big) { sfx.thud(); burst(v3.set(0, 1, -boss.d), 40, 6, 2) }
     } else { for (const k in props) props[k].visible = false; if (h) h.rotation.x += (boss.headX - h.rotation.x) * min(1, dt * 5) }
     shed(dt, spec, size, t0)
     boss.grow.forEach((_, i) => grown(boss, i, won || s.phase > i + 1 ? 1 : s.phase == i + 1 ? change : 0))
@@ -505,6 +536,7 @@ function actLevel(dt) {
     }
     if (won) { y = abs(sin(clock * 2.6)) * 0.3; if (e?.type != 'mini' || m == 'win') z = mix(-boss.d, -s.d - 2.2, m == 'win' ? ease((s.t - 1.2) / 1.5) : m == 'end' ? 1 : 0); boss.root.position.x = mix(0, m == 'end' ? 2.8 : 2.2, m == 'win' ? ease((s.t - 1.2) / 1.5) : 1) }
     boss.root.visible = boss.d - s.d < 60; boss.root.position.y = y; if (!won || m == 'win' || m == 'end') boss.root.position.z = z
+    if (spec?.melt) meltBody(size)
     // a dragon flies one big lap, over the knight's head, behind us and back: while the knight is down, and to show off its new self
     const free = foe && !won && boss.flies && (boss.flies < 1 || s.phase > 0), lap = clamp(!free ? 0 : m == 'phase' ? (s.t - 5.3) / 2 : b?.lands && !b.ice ? (b.t - WIND - 0.35) / (DOWN - 0.45) : 0) % 1
     if (lap) {
@@ -533,8 +565,8 @@ function actLevel(dt) {
     if (blast) { const r = ease((b.t / b.dur - 0.12) / 0.36); orb.position.set(boss.x * r, mix(3, from * 0.75, r), mix(-s.d, -boss.d + 1.5, r)); orb.scale.setScalar(1.4 + r * 2) }
     else if (charged) { orb.position.set(hero.root.position.x, hero.root.position.y + 2.7 + sin(clock * 3) * 0.1, hero.root.position.z); orb.scale.setScalar(1.2) } // big one ready!
     else if (orb.visible) { orb.position.set((1 - q) * (boss.x + 1.5 * size), mix(from, 0.8, q) + sin(PI * q) * 1.2, mix(-boss.d + zz, -s.d + (b.lands ? -0.3 : 1), q)); orb.scale.setScalar(ease(b.t / 0.8) * 1.5) }
-    if (m == 'phase' && s.t > 5.2 && s.t < 6.9) { const k = (s.t - 5.2) / 1.7; wave.visible = true; wave.position.set(0, 0.25, -boss.d); wave.scale.set(2 + k * 13, 2 + k * 13, 3); wave.material.opacity = 0.7 * (1 - k) } // power ripples out
-    const power = won || !foe ? 0 : m == 'phase' ? s.phase - 1 + grow : s.phase // glows more every round
+    if (m == 'phase' && s.t > big && s.t < big + 1.7) { const k = (s.t - big) / 1.7; wave.visible = true; wave.position.set(0, 0.25, -boss.d); wave.scale.set(2 + k * 13, 2 + k * 13, 3); wave.material.opacity = 0.7 * (1 - k) } // power ripples out
+    const power = won || !foe ? 0 : spec?.melt ? (s.t < 2.4 ? 1 - ease(s.t) : 2 * ease((s.t - 5) / 1.2)) : m == 'phase' ? s.phase - 1 + grow : s.phase // glows more every round
     aura.material.opacity = power * 0.32; aura.position.set(boss.root.position.x, size * 2.2, boss.root.position.z - 2.5); aura.scale.setScalar(size * 8)
   } else aura.material.opacity = 0, wave.visible = gust.visible = orb.visible = false
   if (boss) actPals(dt)
@@ -603,7 +635,7 @@ function camera(dt, k = 1) {
   else if (foe && (m == 'intro' || m == 'phase' || m == 'win')) { // sweep all the way around
     const mini = e.type == 'mini', D = STOP[e.type], big = foe.hits.length > 1 ? 1 + s.phase * GROW : 0.7
     if (m == 'win') { const a = 0.3 - ease(s.t / 6) * 2.5, w = ease(s.t / 1.8); camAt.set(sin(a) * mix(13, 7, w), 3, z - 1 + cos(a) * mix(13, 7, w)); camTo.set(0.8, mix(3, 1.4, w), z - mix(D * 0.6, 1.2, w)); q = 1.3 }
-    else if (m == 'phase') { const H = boss.root.scale.x * (boss.quad ? 4.6 : 4.4), a = mix(-0.75, 0.4, ease(s.t / PHASE)) * CALM, R = H * 1.15 + 4.5; camAt.set(sin(a) * R, mix(1.8, 3, ease(s.t / 5)), -boss.d + cos(a) * R); camTo.set(0, H * 0.46, -boss.d); q = 2 } // one slow drift around it, never looking away
+    else if (m == 'phase') { const low = melting() ? ease((s.t - 0.6) / 1.4) * (1 - ease((s.t - 4) / 1.3)) : 0, H = boss.big * bossScale * (boss.quad ? 4.6 : 4.4), a = mix(-0.75, 0.4, ease(s.t / PHASE)) * CALM, R = H * 1.15 + 4.5; camAt.set(sin(a) * R, mix(1.8, 3, ease(s.t / 5)), -boss.d + cos(a) * R); camTo.set(0, H * mix(0.46, 0.2, low), -boss.d); camAt.y += low * 2.2; q = 2 } // one slow drift around it, never looking away
     else { const len = m == 'intro' ? INTRO : PHASE, p = ease(s.t / (len - 0.8)), turn = m == 'intro' ? PI * 0.8 : 2 * PI, a = 0.25 + turn * (1 - p) * CALM, R = mix(mini ? 8 : 12, D + 7.5, p); camAt.set(sin(a) * R, mix(1.6, 3.6, p) + sin(PI * p) * 3 * big, -boss.d + cos(a) * R); camTo.set(0, mix(4.4 * big * (mini ? 0.9 : 1.2), mini ? 1.9 : 3.8, p), -boss.d + p * D * 0.35); q = 3 }
   } else if (foe) { const a = 0.32 + sin(clock * 0.22) * 0.28 * CALM, mini = e.type == 'mini'; const R = (mini ? 7.6 : 9.6 + s.phase * 1.3) - (hurt ? 0.8 * CALM : 0); camAt.set(sin(a) * R, 3, z + cos(a) * R); camTo.set(0, mini ? 1.5 : 2.9 + s.phase * 0.8, z - STOP[e.type] * 0.6); if (hurt > DOWN - SIT) camTo.set(0, 1.4, z) } // down goes the knight: look there
   else { const g = 1 + (heroSize - 1) * 0.45; const gang = m == 'beat' && e.type == 'foe' && e.n > 2 ? min(2, e.n / 3) : 0; camAt.set((3 + sin(clock * 0.15) * 1.2 * CALM) * g, (2.7 + gang * 1.5) * g, z + (6.4 + gang) * g); camTo.set(0, 1.35 * g, z - 3.5) }
@@ -622,13 +654,13 @@ function hud(dt) {
   show('life', !loading && !!e && m in { walk: 1, beat: 1, wait: 1, open: 1, intro: 1, phase: 1, win: 1 }); el('blood').style.width = s.life * 100 + '%'
   const fight = foe && (m == 'beat' || (m == 'intro' && s.t > 2.5) || m == 'phase'); show('boss', fight, undefined)
   if (fight) { // one long bar for the whole fight; it never fills back up
-    const rounds = foe.hits.length, name = rounds > 1 ? foe.names[s.phase - (m == 'phase' && s.t < 5.2)] : foe.name, all = foe.hits.reduce((a, b) => a + b), left = foe.hits.slice(s.phase + 1).reduce((a, b) => a + b, 0) + s.hp, w = left / all * 100 + '%'
+    const rounds = foe.hits.length, name = rounds > 1 ? foe.names[s.phase - (m == 'phase' && s.t < (melting() ? REVEAL : 5.2))] : foe.name, all = foe.hits.reduce((a, b) => a + b), left = foe.hits.slice(s.phase + 1).reduce((a, b) => a + b, 0) + s.hp, w = left / all * 100 + '%'
     if (el('name').textContent != name) el('name').textContent = name
     if (el('fill').style.width != w) el('fill').style.width = w
   }
   const cue = (at, text) => { if (s.t >= at && s.t - dt < at) banner(text, 3) }
   if (m == 'intro') cue(0.6, foe.name)
-  if (m == 'phase') cue(5.2, foe.names[s.phase])
+  if (m == 'phase') cue(melting() ? REVEAL : 5.2, foe.names[s.phase])
   if (m == 'win') { cue(0.6, e.type == 'mini' ? 'NEW FRIEND' : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(4.2, REGIONS[s.region].gear); if (s.t > 4.2 && s.t - dt <= 4.2) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g, s.armor, s.region == 2 ? AMBER : s.weapon); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
   if (m == 'end') cue(2, 'LITTLE EMBER')
 }

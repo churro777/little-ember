@@ -239,9 +239,9 @@ export function form(p, v, at, reach = 1, rim = '#ffffff') { // v: 0 round one, 
   for (const m of p.skins || []) { const { looks: L, u } = m.userData, i = Math.min(Math.floor(v), L.length - 1), f = v - Math.floor(v); u.uA.value.copy(L[i]); u.uB.value.copy(L[Math.min(i + 1, L.length - 1)]); u.uR.value = f ? f * reach : -9; if (f && at) { u.uAt.value.copy(at); u.uRim.value.set(rim) } }
   p.morph?.(v)
 }
-// How each big boss changes, for rounds two and three. at: where on the body it starts. shed: what breaks off. prop: a moon to swallow, a sword to draw. start: when.
+// How each big boss changes, for rounds two and three. at: where on the body it starts. shed: what breaks off. prop: a moon to swallow, a sword to draw. melt: runs into the ground, and grows out of it again. start: when.
 export const CHANGE = {
-  giant: [{ at: [0, 1.7, 1], rim: '#ffa030', shed: '#8f948c' }, { at: [0, 0, 0], rim: '#fff0a0', shed: '#3b302e' }],
+  giant: [{ at: [0, 1.7, 1], rim: '#ffa030', shed: '#8f948c' }, { at: [0, 0, 0], rim: '#fff0a0', melt: 1 }],
   wolf: [{ at: [0, 1.8, 1.2], rim: '#d8ecff', prop: 'moon', start: 3 }, { at: [0, 2.5, -0.3], rim: '#ffffff' }],
   stag: [{ at: [0, 5.4, 1.5], rim: '#ffb52e' }, { at: [0, 0, 0.4], rim: '#fff0a0', shed: '#3a2622' }],
   dragon: [{ at: [0, 1.8, 1], rim: '#8fe6ff', shed: '#cdeefc' }, { at: [0, 1.6, -3.5], rim: '#ffffff', reach: 8.5 }],
@@ -259,6 +259,14 @@ export function lavaHand() { // stands up out of the ground, palm to +z. fingers
   const l = glow('#ff7a22', 4.5, 0.4); l.position.y = 1.6; hand.add(l); return g
 }
 export const fireball = () => { const g = new T.Group(); add(g, 'crag', shine('#ff8a26', 1), [0, 0, 0], 0.4); for (const [x, y, z] of [[0.2, 0.15, 0.2], [-0.24, 0, 0.12], [0.05, -0.2, -0.2], [0, 0.25, -0.15]]) add(g, 'crag', mat('#3b302e'), [x, y, z], 0.22); g.add(glow('#ff8a26', 2.4, 0.7)); return g }
+export const lavaEye = () => { const eye = new T.Group(); add(eye, 'ball', mat('#2f2624'), [0, 0, -0.08], [0.62, 0.47, 0.2]); add(eye, 'ball', shine('#ffd23f', 1.1), [0, 0, 0], [0.5, 0.37, 0.2]); add(eye, 'ball', shine('#ff4a12', 1), [0, 0, 0.12], [0.23, 0.29, 0.12]); add(eye, 'ball', '#1d0f0a', [0, 0, 0.21], [0.085, 0.22, 0.06]); eye.add(glow('#ff8a2a', 2.4, 0.45)); return eye }
+export function lavaPool() { // a flat puddle one step wide, and the cracks that open in it
+  const g = new T.Group(), top = new T.IcosahedronGeometry(1, 5), q = top.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), a = Math.atan2(x, z), k = 1 + 0.09 * Math.sin(a * 5) + 0.06 * Math.sin(a * 9 + 2); q.setXYZ(i, x * k, y * 0.04 + (y > 0 ? 0.075 * Math.abs(Math.sin(x * 9 + z * 4) * Math.sin(z * 8 - x * 5)) * (1 - x * x - z * z) : 0), z * k) } top.computeVertexNormals()
+  g.skin = new T.MeshStandardMaterial({ flatShading: true, roughness: 0.9, emissive: '#ffffff' }); const o = new T.Mesh(top, g.skin); o.receiveShadow = true; g.add(o)
+  const v = [], strip = (x, z, a, w, n) => { for (let i = 0; i < n; i++) { const b = a + ((i * 7 + n * 3) % 5 - 2) * 0.24, X = x + Math.sin(b) * 0.17, Z = z + Math.cos(b) * 0.17, u = w * (1 - i / n), t = w * (1 - (i + 1) / n), c = Math.cos(b), s = -Math.sin(b), A = [x - c * u, 0, z - s * u], B = [x + c * u, 0, z + s * u], C = [X - c * t, 0, Z - s * t], D = [X + c * t, 0, Z + s * t]; v.push(...A, ...C, ...B, ...B, ...C, ...D); if (i == 2 && n > 4) strip(X, Z, b + 0.9, w * 0.6, 3); if (i == 3 && n > 4) strip(X, Z, b - 0.9, w * 0.5, 2); x = X; z = Z } }
+  for (let i = 0; i < 9; i++) strip(0, 0, i / 9 * 6.283 + (i % 3) * 0.15, 0.035, 5 + i % 2)
+  const c = g.cracks = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(v, 3)), new T.MeshBasicMaterial({ color: '#ffe08a', side: T.DoubleSide, toneMapped: false })); c.position.y = 0.11; g.add(c); return g
+}
 export const moonball = () => { const g = new T.Group(); add(g, 'ball', shine('#eef4ff', 1), [0, 0, 0], 1); g.add(glow('#cfe2ff', 5, 0.6)); return g }
 // things that circle a boss in its last round
 function circling(p, y, r, n, make) { const o = p.orbit = later(p, 1, group(p.body, 0, y, 0)); for (let i = 0; i < n; i++) { const a = i / n * 6.283, g = group(o, Math.sin(a) * r, Math.sin(i * 2.1) * 0.3, Math.cos(a) * r); g.rotation.y = a; make(g, i) } }
@@ -408,7 +416,7 @@ const MAKE = {
       const fist = blaze(to, k * 0.42, -2.1, 0); for (let i = 0; i < 5; i++) slab(fist, lava, Math.sin(i * 1.3) * 0.48, -0.02 + Math.cos(i * 2.1) * 0.28, 0.18 + Math.cos(i * 1.3) * 0.48, 0.2); fist.add(glow('#ff7a22', 2.6, 0.4))
       const f = blaze(to, k * 0.12, 1, 0); for (let i = 0; i < 4; i++) tuft(f, fire[i % 3], [0, 0, 0], [k * (i - 1) * 0.3, 1, (i % 2) * 0.5 - 0.25], 0.45, 1.1 - i * 0.12, 'flame'); const w = blaze(to, k * 0.42, -2, 0.1); for (let i = 0; i < 5; i++) tuft(w, fire[i % 3], [Math.sin(i * 1.26) * 0.4, 0, Math.cos(i * 1.26) * 0.4], [Math.sin(i * 1.26) * 0.5, 1, Math.cos(i * 1.26) * 0.5], 0.36, 0.85, 'flame')
     }
-    const eye = later(p, 0, group(b, 0, 1.85, 0.88)); add(eye, 'ball', dark, [0, 0, -0.08], [0.62, 0.47, 0.2]); add(eye, 'ball', shine('#ffd23f', 1.1), [0, 0, 0], [0.5, 0.37, 0.2]); add(eye, 'ball', shine('#ff4a12', 1), [0, 0, 0.12], [0.23, 0.29, 0.12]); add(eye, 'ball', '#1d0f0a', [0, 0, 0.21], [0.085, 0.22, 0.06]); eye.add(glow('#ff8a2a', 2.4, 0.45)); p.belly = eye
+    p.belly = later(p, 0, lavaEye()); p.belly.position.set(0, 1.85, 0.88); b.add(p.belly)
     const beard = blaze(h, 0, -0.1, 0.4); for (let i = -2; i < 3; i++) tuft(beard, fire[(i + 2) % 3], [i * 0.15, 0, 0], [i * 0.3, -1, 0.35], 0.3, 0.85 - Math.abs(i) * 0.14, 'flame'); const crest = blaze(b, 0, 3.3, -0.6); for (let i = 0; i < 7; i++) tuft(crest, fire[i % 3], [(i - 3) * 0.24, 0, 0], [(i - 3) * 0.22, 1, -0.5], 0.5, 1.7 - Math.abs(i - 3) * 0.25, 'flame')
     // round three: the sapling is a great golden tree, with roots down its back and golden stones circling
     const tr = later(p, 1, group(b, 0, 3.35, -0.6)), bark = mat('#7a5a34'), leaf = [shine('#f0b23c', 0.35), shine('#ffd670', 0.4), shine('#e0932c', 0.3)]; chain(tr, bark, [[0, -0.2, 0], [0.08, 0.6, -0.05], [-0.05, 1.3, 0], [0, 1.9, 0]], 0.3, 0.16, 'pole')
@@ -416,7 +424,7 @@ const MAKE = {
     for (const [x, y, z] of [[0.9, -0.7, -0.15], [-0.9, -0.7, -0.15], [0.45, -1.3, -0.35], [-0.45, -1.3, -0.35], [0.6, -0.15, 0.55], [-0.6, -0.15, 0.55]]) chain(tr, bark, [[0, 0, 0], [x * 0.6, 0.12, z * 0.8 - 0.08], [x, y, z]], 0.15, 0.08)
     circling(p, 1.9, 2.9, 7, (g, i) => slab(g, i % 2 ? shine('#ffd36b', 0.6) : st, 0, 0, 0, 0.26 + (i % 3) * 0.08))
     for (const g of flames) g.traverse(o => { o.castShadow = false }); p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.4) o.castShadow = false })
-    p.morph = v => { small.visible = v < 2; small.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))); flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }) }
+    p.tree = tr; p.flames = flames; p.morph = v => { small.visible = v < 2; small.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))); flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }) }
     hinge(p, 1.5, o => o.y > 1.6 || (o.z > 0.5 && o.y > 1.2), -0.5, 0.42, -0.9, 0.03)
     return fuse(p)
   },
