@@ -263,12 +263,12 @@ export function makeSky() {
   let night = 0, nightGoal = 0, bright = 0.2, brightGoal = 0.2, close = false, last = 0
   tree.position.set(70, -6, -260)
   return { group, fog,
-    look(region, gold = 0) { fog.near = [30, 10, 22, 34, 34, 34][region]; fog.far = [185, 135, 165, 260, 210, 185][region]; goal.forEach((c, i) => c.copy(SKY[region][i]).lerp(GOLDEN[i], gold)); nightGoal = (region == 1 ? 1 : region == 5 ? 0.6 : 0) * (1 - gold * 0.7) },
+    look(region, gold = 0, light = 1) { fog.near = [30, 10, 22, 34, 34, 34][region]; fog.far = [185, 135, 165, 260, 210, 185][region]; goal.forEach((c, i) => c.copy(SKY[region][i]).lerp(GOLDEN[i], gold).multiplyScalar(light)); nightGoal = (region == 1 ? 1 : region == 5 ? 0.6 : 0) * (1 - gold * 0.7) },
     tree(b, near) { brightGoal = b; if (near != close) { close = near; tree.position.set(near ? 0 : 70, near ? -10 : -6, near ? -190 : -260); tree.scale.setScalar(near ? 1.2 : 1) } },
     update(cam, t) {
       const e = 1 - Math.exp(-max(0, min(0.1, t - last)) * 1.6); last = t
       now.forEach((c, i) => c.lerp(goal[i], e)); fog.color.copy(now[2]); night += (nightGoal - night) * e; bright += (brightGoal - bright) * e
-      stars.material.opacity = night * 0.8; stars.visible = moon.visible = halo.visible = night > 0.01; moon.material.opacity = night * 0.9; halo.material.opacity = night * 0.4
+      stars.material.opacity = night * 0.8; stars.visible = night > 0.01; moon.visible = halo.visible = stars.visible && !this.eaten; moon.material.opacity = night * 0.9; halo.material.opacity = night * 0.4
       bark.color.copy(dark).lerp(lit, bright); lm.opacity = 0.35 + bright * 0.5; aura.material.opacity = (0.08 + bright * 0.3) * (1 + 0.05 * sin(t * 0.7)); group.position.set(cam.position.x, 0, cam.position.z)
     } }
 }
