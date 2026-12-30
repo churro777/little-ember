@@ -70,8 +70,9 @@ export function buildLevel(region, enc) {
     const m = keep(new T.MeshStandardMaterial({ flatShading: true, roughness: 0.9, side: T.DoubleSide, vertexColors: !!g.attributes.color })); if (g == tuft) sway(m); if (light) { m.emissive.set(cols[0]); m.emissiveIntensity = light }
     const o = keep(new T.InstancedMesh(g, m, items.length))
     items.forEach((t, i) => { o.setMatrixAt(i, m4.compose(v.set(t[0], t[1], t[2]), q.setFromEuler(eu.set(t[6] || 0, t[7] || 0, t[8] || 0)), sc.set(t[3], t[4], t[5]))); o.setColorAt(i, c.set(cols[i % cols.length]).multiplyScalar(rand(0.88, 1.08))) })
-    o.castShadow = shadow; o.receiveShadow = true; group.add(o)
+    o.castShadow = shadow; o.receiveShadow = true; group.add(o); return o
   }
+  const lamps = [], near = (x, z) => hypot(x, z + (arenas.at(-1)?.d || 0)); let panes = null // the lights of the golden city, nearest to the big boss first
   const moving = [] // things that drift or spin: called with the time
   const nearGap = z => gaps.some(d => abs(z + d) < 3.4), inArena = (x, z, r) => arenas.some(e => hypot(x, z + e.d) < r), nearGate = (x, z) => gates.some(d => abs(z + d) < 4 && abs(x) < 24)
   function spots(per100, x0, x1, soft, lo = -0.4, near = 1) { // near: over 1 crowds them toward the path
@@ -169,12 +170,13 @@ export function buildLevel(region, enc) {
       if (random() < 0.3) { tube.push([x, y + h + 1, z, w * 0.36, 2, w * 0.36]); dome.push([x, y + h + 2, z, w * 0.42, w * 0.42, w * 0.42]); cone.push([x, y + h + 2 + w * 0.5, z, 0.2, w * 0.5, 0.2]) } else cone.push([x, y + h + 2, z, w * 0.72, 4, l * 0.72])
       for (let j = 0; j < 3; j++) for (let f = 1.6; f < h - 1; f += 2.6) if (random() < 0.7) win.push([x - k * (w / 2 + 0.02), y + f, z + (j - 1) * l * 0.28, 0.1, 1.2, 0.6])
     }
-    inst(geos.box, ['#ffc860'], win, 0.9, false);
-    along(11, z => { if (!clear(z)) return; for (const k of [-1, 1]) { pillar(k * 6.9, 0, z, 4.6, 0.4, true); const s = glow('#ffc45a', 2.4, 0.6); keep(s.material); s.position.set(k * 6.9, 5.4, z); group.add(s); dome.push([k * 6.9, 5, z, 0.4, 0.4, 0.4]) } })
+    win.sort((a, b) => near(a[0], a[2]) - near(b[0], b[2])); inst(geos.box, ['#2a2140'], win.map(([x, y, z, w, h, l]) => [x, y, z, w * 0.8, h, l]), 0, false); panes = inst(geos.box, ['#ffc860'], win, 0.9, false)
+    along(11, z => { if (!clear(z)) return; for (const k of [-1, 1]) { pillar(k * 6.9, 0, z, 4.6, 0.4, true); const s = glow('#ffc45a', 2.4, 0.6); keep(s.material); s.position.set(k * 6.9, 5.4, z); group.add(s); lamps.push(s); dome.push([k * 6.9, 5, z, 0.4, 0.4, 0.4]) } })
     for (const [x, y, z] of spots(7, 6.8, 7.6)) if (clear(z)) bushy(x, y, z, 0.9, 2.8, 1)
     inst(geos.ball, LEAF[5], spots(420, 0.4, 9, true).map(([x, y, z]) => [x, y + 0.07, z, 0.1, 0.015, 0.07, 0, rand(0, 6)]), 0.4, false) // fallen leaves of gold
     const bark = mat('#a9762e', 0.18); over((z, i) => { for (const [dz, r, h] of [[0, 1, 9], [2.6, 0.55, 7.2]]) { const g = keep(new T.TubeGeometry(new T.CatmullRomCurve3([[-24, 4, 5], [-11, h * 0.75, 1], [0, h, -1], [9, h * 0.72, 1], [13, 1, 3], [15, -2, 4]].map(([x, y, w]) => new T.Vector3(i % 4 ? x : -x, y, z + w + dz))), 22, r, 7)), o = new T.Mesh(g, bark); o.castShadow = o.receiveShadow = true; group.add(o) } })
-    around(16, 23, (x, z, a, i) => { pillar(x, 0, z, 9, 0.85, true); dome.push([x, 9.2, z, 0.9, 0.9, 0.9]) })
+    around(16, 23, (x, z, a, i) => { pillar(x, 0, z, 9, 0.85, true); dome.push([x, 9.2, z, 0.9, 0.9, 0.9]); const s = glow('#ffc45a', 6, 0.75); keep(s.material); s.position.set(x, 9.8, z); group.add(s); lamps.push(s) })
+    lamps.sort((a, b) => Math.round(near(a.position.x, a.position.z)) - Math.round(near(b.position.x, b.position.z)))
     inst(geos.dome, ['#e0a83c'], dome, 0.2)
   }
   if (region == 3 || region == 4 || region == 1) { // cloud, or water
@@ -227,6 +229,7 @@ export function buildLevel(region, enc) {
     door(p) { const e = smooth(0, 1, p); for (const l of leaves_) l.rotation.y = -l.userData.k * e * 1.75 },
     chest(i, p) { const h = chests[i]; if (!h) return; h.lid.rotation.x = -1.9 * smooth(0, 0.45, p); h.light.material.opacity = 0.8 * smooth(0.1, 0.5, p); const s = 1 - smooth(0.72, 1, p); h.g.visible = s > 0.01; h.g.scale.setScalar(max(0.01, s)) },
     camp(p) { heat = p },
+    lights(k, c) { if (!panes) return 0; const n = Math.ceil(k * lamps.length); lamps.forEach((o, i) => { o.visible = i < n; o.material.color.set(c) }); panes.count = Math.ceil(k * panes.instanceMatrix.count); panes.material.emissive.set(c); return n }, // k: how many still burn; the far ones go out first
     update(t) { wind.value = t; for (const f of moving) f(t); if (!fire) return; const w = 1 + 0.06 * sin(t * 3.1) + 0.04 * sin(t * 5.3 + 1); fire.f.visible = heat > 0.01; fire.f.scale.set(heat, max(0.01, heat * w), heat); fire.f.rotation.y = t * 0.4; fire.light.intensity = 22 * heat * w; fire.halo.material.opacity = 0.6 * heat * w },
     dispose() { for (const o of own) if (!shared.has(o)) o.dispose() },
   }
@@ -262,14 +265,16 @@ export function makeSky() {
   const lm = new T.PointsMaterial({ map: aura.material.map, vertexColors: true, size: 8, transparent: true, opacity: 0.3, depthWrite: false, fog: false }); tree.add(new T.Points(lg, lm), aura)
   let night = 0, nightGoal = 0, bright = 0.2, brightGoal = 0.2, close = false, last = 0
   tree.position.set(70, -6, -260)
-  return { group, fog,
+  return { group, fog, gone: 0, // gone: 0 to 1, how much of the tree has been sucked into the ground
     look(region, gold = 0, light = 1) { fog.near = [30, 10, 22, 34, 34, 34][region]; fog.far = [185, 135, 165, 260, 210, 185][region]; goal.forEach((c, i) => c.copy(SKY[region][i]).lerp(GOLDEN[i], gold).multiplyScalar(light)); nightGoal = (region == 1 ? 1 : region == 5 ? 0.6 : 0) * (1 - gold * 0.7) },
-    tree(b, near) { brightGoal = b; if (near != close) { close = near; tree.position.set(near ? 0 : 70, near ? -10 : -6, near ? -190 : -260); tree.scale.setScalar(near ? 1.2 : 1) } },
+    tree(b, near) { // below 0: drunk dry, not a leaf still glows
+      brightGoal = b; if (near != close) { close = near; tree.position.set(near ? 0 : 70, near ? -10 : -6, near ? -190 : -260); } },
     update(cam, t) {
       const e = 1 - Math.exp(-max(0, min(0.1, t - last)) * 1.6); last = t
       now.forEach((c, i) => c.lerp(goal[i], e)); fog.color.copy(now[2]); night += (nightGoal - night) * e; bright += (brightGoal - bright) * e
       stars.material.opacity = night * 0.8; stars.visible = night > 0.01; moon.visible = halo.visible = stars.visible && !this.eaten; moon.material.opacity = night * 0.9; halo.material.opacity = night * 0.4
-      bark.color.copy(dark).lerp(lit, bright); lm.opacity = 0.35 + bright * 0.5; aura.material.opacity = (0.08 + bright * 0.3) * (1 + 0.05 * sin(t * 0.7)); group.position.set(cam.position.x, 0, cam.position.z)
+      const up = 1 - this.gone, S = close ? 1.2 : 1; tree.visible = up > 0.001; tree.scale.set(S * up ** 0.6, S * max(0.001, up), S * up ** 0.6)
+      bark.color.copy(dark).lerp(lit, max(0, bright)); lm.opacity = max(0.04, 0.35 + bright * 0.5); aura.material.opacity = max(0, 0.08 + bright * 0.3) * (1 + 0.05 * sin(t * 0.7)); group.position.set(cam.position.x, 0, cam.position.z)
     } }
 }
 

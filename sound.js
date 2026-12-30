@@ -84,6 +84,12 @@ export const sfx = {
   boing: i => tone(130 + i * 30, 330 + i * 40, 0.16, 0.24, 'sine'),
   yawn: () => { tone(230, 420, 0.45, 0.12, 'triangle', 0, 0.2); tone(420, 130, 0.8, 0.12, 'triangle', 0.42, 0.05); hiss(500, 250, 1, 0.05, 0.2, 0.3) },
   purr: () => { for (let i = 0; i < 16; i++) tone(58, 46, 0.09, 0.22, 'sine', i * 0.1) },
+  snuff: i => { hiss(1100, 250, 0.22, 0.1); tone(190 - i * 9, 90, 0.2, 0.12, 'sine') }, // a light goes out
+  whoosh: () => { hiss(150, 1600, 1, 0.3, 0, 0.35); tone(50, 130, 1, 0.45, 'sine', 0, 0.3) },
+  slink: () => { hiss(700, 160, 0.35, 0.12, 0, 0.08); tone(160, 60, 0.35, 0.2, 'sine') },
+  creak: () => { tone(52, 88, 0.9, 0.16, 'sawtooth', 0, 0.3, 420); tone(80, 58, 0.6, 0.1, 'sawtooth', 0.25, 0.2, 500) },
+  eek: i => tone(420 + i * 90, 700 + i * 140, 0.14, 0.12, 'triangle'),
+  whimper: () => { tone(560, 430, 0.25, 0.09, 'triangle'); tone(520, 380, 0.35, 0.08, 'triangle', 0.32) },
   hic: () => tone(380, 820, 0.08, 0.16),
   aid: what => what == 'moon' ? chime([12, 19], 0.1, 0.12) : hiss(300, 1100, 0.45, 0.14, 0, 0.15),
   thud: () => { tone(85, 32, 1.2, 0.6, 'sine'); hiss(500, 90, 0.9, 0.25) },
