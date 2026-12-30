@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { newGame, minion, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP, DOWN, nips } from './sim.js'
-import { knight, armorPiece, weapon, form, grown, CHANGE, moonball, lavaHand, lavaEye, lavaPool, fireball, shadowWolf, moonEgg, poisonShroom, yarnSun, starPaw, cosmos, vine as root, rootArm, portcullis, bigClaw, bouncer, snowball, leafBlade, kingShadow, tinyKing, umbra, puppet, geos, creature, puff, add, mat, glow } from './models.js'
+import { knight, armorPiece, weapon, form, grown, CHANGE, moonball, lavaHand, lavaEye, lavaPool, fireball, shadowWolf, moonEgg, poisonShroom, yarnSun, starPaw, cosmos, vine as root, rootArm, portcullis, bigClaw, bouncer, snowball, dogBone, leafBlade, kingShadow, tinyKing, umbra, puppet, geos, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { makeStorm } from './storm.js'
 import { audio, music, sfx, sleep } from './sound.js'
@@ -765,6 +765,104 @@ const stars = new T.Group(); for (let i = 0; i < 4; i++) { const c = prizes.zoom
 ARMOR.forEach((_, k) => { prizes['armor' + k] = armorPiece(k) })
 for (const p of Object.values(prizes)) { p.add(glow('#ffd27a', 2.4, 0.5)); p.visible = false; scene.add(p) }
 const props = { moon: moonball() }; for (const k in props) { props[k].visible = false; scene.add(props[k]) }
+// Wild bosses are put together at random, but every animal has a trick of its own, and everybody on two legs throws his hat.
+const WILD = { BEAR: 'flop', BUNNY: 'hops', HOUND: 'bone', PONY: 'gallop', DRAGON: 'hiccup' }, treat = dogBone(), hic = fireball(), goal = new T.Vector3(), start = new T.Vector3(), flight = new T.Vector3(), spinQ = new T.Quaternion(), headQ = new T.Quaternion(), tilt = new T.Euler(0, 0, 0, 'ZYX'), SOIL = ['#6b5138', '#8a6a48', '#54402c'].map(c => new T.Color(c)); scene.add(treat, hic); let wildT = -1, caught = false
+const arch = q => sin(PI * clamp(q)), bezier = (o, a, b, c, q) => o.set(0, 0, 0).addScaledVector(a, (1 - q) ** 2).addScaledVector(b, 2 * q * (1 - q)).addScaledVector(c, q * q)
+const pose = (o, k, v, q) => { o.rotation[k] = mix(o.rotation[k], v, q) } // q: how much of the way
+const tip_ = (r, a, y, z, S) => { r.rotation.x = a; const up = y - y * cos(a) + z * sin(a), on = z - y * sin(a) - z * cos(a); r.position.y += up * S; r.position.x += sin(r.rotation.y) * on * S; r.position.z += cos(r.rotation.y) * on * S } // tips over, about a hip that stays where it is
+const squash = (r, S, q) => r.scale.set(S / sqrt(q), S * q, S / sqrt(q))
+// Each one: poses the boss at time t, and says how long it all takes. hit(T): is it T now? home: where he stands
+const ANTIC = {
+  hat(p, t, hit, S) { // takes it off, winds up, and throws. It swings wide, comes past the knight, goes round behind him, and lands back on its head
+    const h = p.hat, OFF = 0.56, END = 2.1, grab = ease((t - 0.02) / 0.16) * (1 - ease((t - 0.62) / 0.2)), cock = ease((t - 0.26) / 0.16) * (1 - ease((t - 0.48) / 0.1)), fling = ease((t - 0.48) / 0.09) * (1 - ease((t - 0.85) / 0.3)), wait = ease((t - 0.95) / 0.2) * (1 - ease((t - END + 0.1) / 0.2)), w = t - END
+    pose(p.armL, 'x', mix(mix(-2.55, -1.5, cock), -1.55, fling), max(grab, fling)); pose(p.armL, 'z', mix(mix(-0.5, 1.15, cock), -0.55, fling), max(grab, fling)); pose(p.lowL, 'x', mix(mix(-1.3, -0.5, cock), -0.05, fling), max(grab, fling))
+    pose(p.waist, 'y', cock * 0.95 - fling * 0.8, max(cock, fling)); pose(p.waist, 'x', fling * 0.4 - cock * 0.15, max(cock, fling)); p.head.rotation.y -= p.waist.rotation.y * 0.3
+    pose(p.armR, 'x', -2.5, wait); pose(p.armR, 'z', 0.5, wait); pose(p.lowR, 'x', -1.35 + sin(t * 24) * 0.15, wait) // pats his bald head: where is it?
+    if (w > 0) { squash(p.root, S, 1 - 0.16 * exp(-9 * w) * cos(w * 24)); h.position.set(0, 0.5 + abs(sin(w * 14)) * 0.25 * exp(-7 * w), -0.05); h.rotation.set(0, 0, sin(w * 22) * 0.45 * exp(-6 * w)); h.scale.setScalar(1) }
+    else if (t > 0.16) {
+      p.head.updateWorldMatrix(true, false); p.lowL.updateWorldMatrix(true, false); const hand = p.lowL.localToWorld(v3.set(-0.05, -0.95, 0.4)), W = innerWidth < innerHeight ? 3.2 : 7, z = -s.d
+      if (t < OFF) { start.copy(hand); flight.copy(p.head.localToWorld(q0.position.set(0, 0.5, -0.05))).lerp(hand, ease((t - 0.16) / 0.12)) }
+      else if (t < WIND) bezier(flight, start, q0.position.set(W, 2.2, z - 1.6), goal.set(0.2, caught ? 1.7 : s.beat.atk == 'slam' ? 0.5 : 1.1, z), (t - OFF) / (WIND - OFF))
+      else { const q = (t - WIND) / (END - WIND), back = p.head.localToWorld(q0.position.set(0, 0.5, -0.05)); bezier(flight, goal, v3.set(-W * 1.1, 5.4, z + (caught ? 1 : 2.6)), back, q); flight.y += arch(q / 0.4) * caught * 0.8 }
+      const fly = ease((t - OFF) / 0.1) * (1 - ease((t - END + 0.12) / 0.12)); h.position.copy(p.head.worldToLocal(flight)); h.scale.setScalar(1 + 0.55 * fly)
+      h.quaternion.copy(p.head.getWorldQuaternion(headQ)).invert().multiply(spinQ.setFromEuler(tilt.set(0.35 * fly, max(0, t - OFF) * 26, -0.3 * fly))); if (fly > 0.5) burst(flight, 1, 0.5, 0.9)
+    }
+    landed.set(0, 0, -s.d); if (hit(0.05)) sfx.yip(0); if (hit(OFF)) { sfx.bat(); sfx.whoosh() } if (hit(0.9) || hit(1.6)) sfx.dodge(false); if (hit(WIND) && caught) { sfx.boing(6); burst(goal, 24, 4, 1.6) } if (hit(END)) { sfx.plop(3); sfx.yip(5) }
+    return END + 0.5
+  },
+  flop(p, t, hit, S, home) { // up on its hind legs, wobbles, and falls on its belly like a tree
+    const r = p.root, H = WIND + (caught ? 1.15 : 0.6), GO = 0.7, q = clamp((t - GO) / (WIND - GO)), w = t - WIND, back = ease((t - H) / 0.42), flat = w < 0 ? 0 : 1 - back, a = -1.2 * boing(clamp((t - 0.04) / 0.4)) * (1 - q ** 1.8) + 0.07 * sin(t * 17) * arch((t - 0.35) / 0.4), y = 1.5
+    landed.set(0, 0, -s.d - (caught ? 0.8 * S : 2.2 * S + 0.5)); r.position.lerpVectors(home, landed, w < 0 ? q ** 1.4 : 1 - back); r.position.y = w < 0 ? arch(q) * 0.9 - 0.8 * S * q ** 6 : -0.8 * S * flat + arch(back) * 1.1
+    if (w < 0) tip_(r, a, y, -1, S); else r.rotation.x = 0; r.rotation.y *= w < 0 ? 1 - q : back
+    p.legs.forEach((l, i) => { const k = i % 2 ? 1 : -1, up = clamp(-a / 1.1); if (w < 0) { l.rotation.x = i < 2 ? mix(l.rotation.x, -1.15 + sin(t * 13 + i * PI) * 0.4 * (1 - q), max(up, q)) : -a * (1 - q); if (i < 2) l.low.rotation.x = 0.7 * up * (1 - q) } else l.rotation.x = mix(l.rotation.x, i < 2 ? -0.35 : 0.35, flat); l.rotation.z = k * 1.35 * max(flat, i < 2 ? q ** 2 : q ** 4) + k * sin(w * 9 + i) * 0.1 * (flat && w > 0.3) })
+    const look = clamp(-a) * 0.75; p.neck[0].rotation.x += look * 0.5 - flat * 0.25; p.head.rotation.x = p.headX + look * 0.5 - 0.35 * flat; pose(p.head, 'z', sin(w * 8) * 0.3, flat * (w > 0.2)) // dizzy
+    if (w > 0 && flat) { const e = exp(-6 * w) * cos(w * 21); r.scale.set(S * (1 + 0.22 * e), S * (1 - 0.34 * e), S * (1 + 0.14 * e)) }
+    if (hit(0.06)) sfx.roar(); if (hit(GO)) sfx.whoosh(); if (hit(WIND)) { sfx.thud(); sfx.boing(-1); if (!caught) smash(landed); burst(v3.copy(landed).setY(0.3), 44, 8, 2, DUST) } if (hit(H)) sfx.boing(2); if (hit(H + 0.4)) sfx.plop(0)
+    return H + 0.44
+  },
+  hops(p, t, hit, S, home) { // boing, boing, BOING
+    const r = p.root, k = way(), H = WIND + (caught ? 1.05 : 0.3), z = home.z, X = innerWidth < innerHeight ? 0.9 : 1.9; landed.set(0, 0, -s.d - (caught ? 0.3 : 1.5 * S + 0.7))
+    // [starts, lands, how high, x, z]: the last two take it home
+    const HOPS = [[0.08, 0.34, 1, home.x + k * X, z + 0.7], [0.42, 0.7, 2.7, home.x - k * X, z + 1.4], [0.78, WIND, 7, 0, landed.z], ...(caught ? [[WIND + 0.14, WIND + 0.5, 1.4, 0, landed.z], [WIND + 0.6, WIND + 0.95, 1.4, 0, landed.z]] : []), [H, H + 0.3, 1.7, home.x * 0.5 + k * X * 0.5, (landed.z + z) / 2], [H + 0.36, H + 0.66, 1.7, home.x, z]]
+    let x0 = home.x, z0 = z, y = 0, v = 0, since = 9, till = 9; for (const [a, b, h, x, zz] of HOPS) { if (t >= b) { x0 = x; z0 = zz; since = t - b } else { till = a - t; if (t >= a) { const q = (t - a) / (b - a); x0 = mix(x0, x, q); z0 = mix(z0, zz, q); y = 4 * h * q * (1 - q); v = 1 - 2 * q; since = 9 } break } }
+    const air = y > 0 ? 1 : 0, sq = air ? 1 + 0.2 * abs(v) : 1 - 0.42 * exp(-9 * since) * cos(since * 20) - 0.22 * ease((0.1 - till) / 0.1); r.position.set(x0, y, z0); squash(r, S, sq); r.rotation.x = -0.45 * v * air; r.rotation.y *= 1 - air * 0.6
+    p.legs.forEach((l, i) => { l.rotation.x = air * (i < 2 ? -0.5 - v * 0.5 : v * 0.95 - 0.15); l.low.rotation.x = air * (i < 2 ? 0.5 : 0.5 * (1 - abs(v))) }); p.ears.forEach((g, i) => { g.rotation.x += ((air ? -1.25 * v + 0.1 : 0.5 * exp(-8 * since)) - g.rotation.x) * 0.35; g.rotation.z = (i ? -1 : 1) * 0.35 * air * max(0, -v) })
+    HOPS.forEach(([a, b], i) => { if (hit(a)) { sfx.boing(i < 3 ? i * 3 : 2); burst(v3.set(x0, 0.2, z0), 8, 3, 1.4, DUST) } if (hit(b) && i != 2) sfx.plop(i % 3) }); if (t > 0.78 && t < WIND) { const q = (t - 0.78) / (WIND - 0.78); shade.visible = true; shade.position.set(x0, 0.11, z0); shade.scale.setScalar(mix(1.2, 3, q)); blot.material.opacity = 0.5 }
+    if (hit(WIND)) { sfx.thud(); if (!caught) smash(landed); burst(v3.copy(landed).setY(0.3), 40, 7, 2, DUST) }
+    return H + 0.68
+  },
+  bone(p, t, hit, S, home) { // digs like mad, finds a bone, and flings it. It bounces back, right into its mouth
+    const r = p.root, OFF = 0.9, END = 2, dig = ease(t / 0.1) * (1 - ease((t - 0.6) / 0.1)), found = ease((t - 0.6) / 0.12) * (1 - ease((t - OFF) / 0.1)), throw_ = ease((t - OFF + 0.06) / 0.1) * (1 - ease((t - 1.15) / 0.2)), leap = arch((t - END + 0.32) / 0.5), w = t - END, chew = w > 0 ? 1 - ease((w - 0.35) / 0.1) : 0
+    tip_(r, dig * 0.3 - found * 0.22 + throw_ * 0.16 - leap * 0.4, 1.75, -1, S); r.position.y += leap * 1.1
+    p.legs.forEach((l, i) => { if (i < 2 && dig) { const q = sin(t * 38 + i * PI); l.rotation.x = mix(l.rotation.x, -0.55 + q * 0.75, dig); l.low.rotation.x = mix(l.low.rotation.x, 0.5 + q * 0.5, dig) } else if (i > 1) l.rotation.x = -r.rotation.x * (1 - leap) + 0.6 * leap; else l.rotation.x = mix(l.rotation.x, -0.9, leap) })
+    p.neck[0].rotation.x += dig * 0.55 - found * 0.4 + throw_ * 0.5; p.head.rotation.x = p.headX + dig * 0.35 - found * 0.25 + throw_ * 0.3 - leap * 0.3 + chew * sin(t * 40) * 0.12; p.head.rotation.y += found * sin(t * 30) * 0.3; p.whip.forEach((g, i) => { g.rotation.y += sin(t * 30 - i) * 0.45 }); r.rotation.y += sin(t * 30) * 0.03 * max(dig, chew) // the whole dog wags
+    r.updateWorldMatrix(true, false); p.head.updateWorldMatrix(true, true); const mouth = p.head.localToWorld(v3.set(0, -0.28, 1)), o = treat.position; landed.set(0, 0, -s.d)
+    if (t < 0.72) { const k = 1.15 * ease(t / 0.4); mound.visible = true; mound.position.set(home.x, -0.05, home.z + 1.9 * S); mound.scale.setScalar(max(0.01, k)); if (dig > 0.3) { burst(q0.position.set(home.x + sin(t * 38) * 0.4, 0.4, home.z + 1.4 * S), 3, 1, 2, SOIL); for (let i = 1; i < 4; i++) leaves[(nextLeaf - i) % LEAVES].v.set((Math.random() - 0.5) * 3, 3 + Math.random() * 4, -4 - Math.random() * 4); for (let i = 1; i < 4; i++) leaves[(nextLeaf - i) % LEAVES].l = 0.9 } }
+    if (t > 0.6 && t < END + 0.45) {
+      treat.visible = true; treat.rotation.set(0, r.rotation.y, 0); treat.scale.setScalar(S * mix(0.5, 1, ease((t - 0.6) / 0.12))); goal.set(0, caught ? 1.5 : 0.35, -s.d)
+      if (t < OFF) { o.copy(mouth); start.copy(o); treat.rotation.y += p.head.rotation.y } else if (t < WIND) { const q = (t - OFF) / (WIND - OFF); o.lerpVectors(start, goal, q); o.y += arch(q) * 1.1; treat.rotation.set(0, 0, q * 9) } else if (w < 0) { const q = (t - WIND) / (END - WIND); o.lerpVectors(goal, mouth, q); o.y += arch(q) * 3.4; treat.rotation.set(0, 0, 9 + q * (6 * PI - 9)); treat.scale.multiplyScalar(mix(1, 0.8, q)) } else { o.copy(mouth); treat.scale.setScalar(S * 0.8 * max(0.01, chew)) }
+    }
+    if (hit(0.05) || hit(0.2) || hit(0.35) || hit(0.5)) sfx.sniff(); if (hit(0.62)) { sfx.pop(); sfx.yip(5) } if (hit(OFF)) sfx.whoosh(); if (hit(WIND)) { sfx.clank(1); sfx.boing(4); burst(goal, 26, 5, 1.8, caught ? LEAF : DUST) } if (hit(END)) sfx.snap(); if (hit(END + 0.15) || hit(END + 0.3)) sfx.crack(); if (hit(END + 0.4)) { sfx.yip(3); burst(mouth, 10, 2, 1.2, [treatC]) }
+    return END + 0.5
+  },
+  gallop(p, t, hit, S, home) { // once round the knight as fast as it can, skids round in front of him, and kicks up its back legs
+    const r = p.root, GO = 0.14, IN = 0.96, H = WIND + (caught ? 0.75 : 0.3), END = H + 0.5, near = caught ? 2.5 * S + 0.1 : 3.1 * S + 0.3, far = -s.d - home.z, w = t - WIND
+    landed.set(0, 0, -s.d - (caught ? 0.2 : 1.8)); const at = (o, q) => { const a = 2 * PI * q, R = mix(mix(far, 2.8, ease(q * 3)), near, ease((q - 0.6) / 0.4)); return o.set(-sin(a) * R + home.x * (1 - ease(q * 4)), 0, -s.d - cos(a) * R) }
+    const run = clamp((t - GO) / (IN - GO)), rear = arch(t / 0.2), skid = ease((t - IN + 0.06) / 0.16), back = ease((t - H) / 0.5), kick = ease((t - WIND + 0.09) / 0.08) * (1 - ease((t - WIND - 0.22) / 0.16)), dip = ease((t - IN) / 0.1) * (1 - ease((t - WIND - 0.24) / 0.2))
+    let yaw = r.rotation.y; if (t > GO) { at(r.position, run); at(flight, run + 0.01).sub(at(start, run)); const go = Math.atan2(flight.x, flight.z); yaw = run < 1 ? mix(yaw, go > 0.5 ? go - 2 * PI : go, ease((t - GO) / 0.08)) : -PI / 2; yaw = mix(yaw, -PI, skid) }
+    if (back) { r.position.lerp(home, back); yaw = mix(-PI, p.face - 2 * PI, back) } const gait = (run > 0 && run < 1 ? 1 : 0) * (1 - skid) + arch(back)
+    r.position.y += abs(sin(t * 15)) * 0.4 * gait; r.rotation.y = yaw; r.rotation.z = -0.28 * (run > 0 && run < 1) * (1 - skid); tip_(r, -0.55 * rear, 1.9, -1, S); if (dip) tip_(r, dip * 0.12 + kick * 0.2, 1.9, 0.68, S)
+    p.legs.forEach((l, i) => { const fore = i < 2, q = sin(t * 30 + (fore ? 0 : PI) + (i % 2) * 0.7); let x = q * 0.95 * gait, low = max(0, q * l.fold) * gait; if (rear > 0 && fore) { x = -1.1 * rear + sin(t * 40 + i * PI) * 0.3; low = 0.9 * rear } if (dip) { x = fore ? -r.rotation.x : mix(-0.75, 0.62, kick) * dip; low = fore ? 0 : -1.1 * (1 - kick) * dip } l.rotation.x = x; l.low.rotation.x = low })
+    p.neck[0].rotation.x += dip * 0.35 - rear * 0.3 + gait * 0.55; p.head.rotation.x = p.headX + dip * 0.2; p.head.rotation.y += 0.9 * dip * (w > -0.1) * (1 - kick * 0.4); p.tail.rotation.x = gait * 0.75 + kick * 1.1; p.tail.rotation.y = sin(t * 14) * 0.4 // looks back over its shoulder
+    if (gait > 0.5 || (skid > 0 && skid < 1)) burst(v3.copy(r.position).setY(0.2), 2, 2.2, 1.6, DUST)
+    if (hit(0.03)) { sfx.eek(1); sfx.eek(2) } for (let i = 0; i < 9; i++) if (hit(GO + i * 0.095)) sfx.paw(); if (hit(IN - 0.05)) sfx.slink(); if (hit(WIND)) { sfx.thud(); sfx.clap(); burst(v3.copy(landed).setY(1.4), 34, 6, 2) } if (hit(WIND + 0.3)) sfx.laugh()
+    return END
+  },
+  hiccup(p, t, hit, S, home) { // breathes in, and in, and in... and hiccups. The fireball goes one way, the dragon the other
+    const r = p.root, HIC = 0.9, END = 2.25, o = ease(t / 0.75) * (1 - ease((t - HIC + 0.07) / 0.07)), w = t - HIC, roll = clamp(w / 0.75), away = ease(w / 0.4) * (1 - ease((t - 1.75) / 0.5)), small = arch((t - 1.72) / 0.16), dizzy = ease((t - 1.6) / 0.1) * (1 - ease((t - 2.05) / 0.2))
+    p.body.scale.set(1 + 0.5 * o + small * 0.15, 1 + 0.42 * o + small * 0.1, 1 + 0.3 * o); const shake = o > 0.9 ? sin(t * 60) * 0.05 : 0; r.position.y += arch(roll) * 1.6 - o * 0.75 * S + small * 0.3; r.position.z -= away * 3.2; r.position.x += shake
+    const a = -0.05 * o - 2 * PI * ease(roll) * (w > 0); if (w > 0) { const c = 1.6 * S; r.position.y += c * (1 - cos(a)); r.position.z -= c * sin(a) } r.rotation.x = a; r.rotation.z = sin(t * 9) * 0.25 * dizzy
+    p.head.scale.setScalar(1 + 0.4 * o); p.neck[0].rotation.x += 0.12 * o + 0.5 * arch(w / 0.2) - 0.3 * small; p.head.rotation.x = p.headX - 0.12 * o + 0.4 * arch(w / 0.2) - 0.4 * small; pose(p.head, 'z', sin(t * 9) * 0.35, dizzy); for (const g of p.wings) g.rotation.z += g.userData.side * (0.4 * o + sin(t * 34) * 0.4 * (w > 0) * (1 - away * 0.3))
+    p.legs.forEach((l, i) => { l.rotation.x = mix(l.rotation.x, i < 2 ? -0.9 : 0.7, max(o, arch(roll))); l.rotation.z = (i % 2 ? 1 : -1) * 0.5 * max(o, arch(roll)) })
+    r.updateWorldMatrix(true, false); p.head.updateWorldMatrix(true, true); const mouth = p.head.localToWorld(v3.set(0, -0.2, 1.1)); landed.set(0, 0, -s.d - (caught ? 0.2 : 1.7))
+    if (t > 0.1 && t < 0.8) for (let i = 0; i < 2; i++) { const g = Math.random() * 6.3; burst(q0.position.set(mouth.x + sin(g) * 2.4, mouth.y + cos(g) * 1.6, mouth.z + 2.4), 1, 0, 1.1, PALE); const f = leaves[(nextLeaf - 1) % LEAVES]; f.v.copy(mouth).sub(f.p).multiplyScalar(2.6); f.l = 0.4 } // all the air goes in
+    if (t < HIC) start.copy(mouth); else if (t < WIND) { const q = w / (WIND - HIC); hic.visible = true; hic.position.lerpVectors(start, goal.copy(landed).setY(caught ? 1.2 : 0.3), q); hic.scale.setScalar(mix(1, 2.4, q)); hic.rotation.set(t * 9, t * 7, 0); burst(hic.position, 3, 1.5, 1.6, FIRE) }
+    if (hit(0.05)) { sfx.gust(0.5); sfx.ah(0) } if (hit(0.45)) sfx.ah(1); if (hit(HIC)) { sfx.hic(); sfx.pop(); sfx.whoosh(); burst(mouth, 20, 4, 1.6, FIRE) } if (hit(1.72)) { sfx.hic(); burst(mouth, 8, 1.6, 1.4, PALE) }
+    if (hit(WIND)) { sfx.thud(); sfx.splat(); burst(v3.copy(landed).setY(0.4), 40, 6, 1.8, FIRE) }
+    return END
+  },
+}
+const treatC = new T.Color('#fff3dc'), PALE = ['#ffffff', '#d5dde6'].map(c => new T.Color(c))
+function antics(dt) {
+  treat.visible = hic.visible = false; if (boss?.kind != 'wild') { wildT = -1; return }
+  const p = boss, r = p.root, b = s.beat, was = wildT, rest = () => { r.rotation.x = r.rotation.z = 0; r.rotation.y = Math.atan2(sin(r.rotation.y), cos(r.rotation.y)); p.body.scale.set(1, 1, 1); p.head.scale.setScalar(1); p.legs.forEach(l => { l.rotation.z = 0 }); p.ears?.forEach(g => g.rotation.set(0, 0, 0)); if (p.tail) p.tail.rotation.x = 0; if (p.hat) { p.hat.position.set(0, 0.5, -0.05); p.hat.rotation.set(0, 0, 0); p.hat.scale.setScalar(1) } wildT = -1 }
+  if (!game.foe() || p.friend || s.mode != 'beat') { if (wildT >= 0) rest(); return }
+  if (p.hot && !b.done) { wildT = b.t; caught = !!b.lands } else if (wildT >= 0) wildT += dt
+  if (wildT < 0) return
+  const t = wildT, hit = T => was < T && t >= T || (was > t && t >= T), end = ANTIC[Object.values(p.trick)[0]](p, t, hit, r.scale.x, q1.copy(r.position))
+  if (t > 0.5 && t < WIND) { const k = ease((t - 0.5) / 0.5), m = marks[2]; m.visible = true; m.position.copy(landed).setY(0.12); m.scale.setScalar(mix(3.4, 1.7, k)); m.material.opacity = 0.8 * k }
+  if (t > end) { b.done = 1; rest() } // once a beat
+}
 // the old skin breaking off: pieces sit on the body, then tumble to the ground
 const chunkMat = new T.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }), chunks = Array.from({ length: 26 }, () => { const c = add(scene, 'rock', chunkMat, [0, -9, 0], 1); c.visible = false; c.v = new T.Vector3(); return c })
 function smash(p) { // a big hit: bits of ground hop up, and dust
@@ -813,7 +911,7 @@ function loadLevel() {
   clear(); level = buildLevel(s.region, s.enc); scene.add(level.group)
   s.enc.forEach((e, i) => {
     if (e.type == 'foe') { const f = puff(s.region, e.look); f.i = i; f.look = e.look; f.root.position.set(0, 0, -e.d); scene.add(f.root); foes.push(f) }
-    if (e.type == 'mini' || e.type == 'boss') { const pals = e.pals.map(q => { const f = q.wild ? creature('wild', q.wild) : puff(s.region, q.minion); f.wild = q.wild; f.size = q.wild ? q.wild.size * 0.8 : 0.75 + q.minion.size * 0.25; scene.add(f.root); return f }), who = e.wild || REGIONS[s.region][e.type]; boss = creature(who.kind, who.look); boss.kind = who.kind; boss.pals = pals; boss.left = pals.length; boss.d = e.d; boss.big = who.look?.size || SIZE[boss.kind]; boss.root.position.set(0, 0, -e.d); boss.root.scale.setScalar(boss.big); scene.add(boss.root) }
+    if (e.type == 'mini' || e.type == 'boss') { const pals = e.pals.map(q => { const f = q.wild ? creature('wild', q.wild) : puff(s.region, q.minion); f.wild = q.wild; f.size = q.wild ? q.wild.size * 0.8 : 0.75 + q.minion.size * 0.25; scene.add(f.root); return f }), who = e.wild || REGIONS[s.region][e.type]; boss = creature(who.kind, who.look); boss.kind = who.kind; boss.pals = pals; boss.left = pals.length; boss.d = e.d; boss.big = who.look?.size || SIZE[boss.kind]; boss.trick = e.wild ? { [who.atk[(s.turns + 1) % 2]]: who.look.beast ? WILD[who.look.animal] : 'hat' } : TRICK[boss.kind]; if (e.wild) boss.root.rotation.order = 'YXZ'; boss.root.position.set(0, 0, -e.d); boss.root.scale.setScalar(boss.big); scene.add(boss.root) }
   })
   motes.material.color.set(MOTE[s.region]); sky.look(s.region, 0); sky.tree(s.region == LAST ? 0.5 : game.embers() / 5, s.region == LAST)
   if (s.region == LAST) cast = KINDS.map(k => { const f = creature(k); f.kind = k; puppet(f, true); f.root.visible = false; scene.add(f.root); return f })
@@ -1099,10 +1197,10 @@ function actLevel(dt) {
     if (won) { boss.friend = 1; const q = m == 'win' ? ease((s.t - 0.4) / 1.2) : 1; size = mix(boss.big * grew(boss.phase || 0), boss.big * 0.38, q)  }
     else boss.phase = s.phase
     // lunges until its front meets the knight; when the knight rolls clear it falls short
-    boss.hot = foe && m == 'beat' && b?.st == 'wind' && ((boss.kind == 'giant' && s.phase == 1) || (boss.kind == 'stag' && s.phase > 0) || (boss.kind == 'wolf' && s.phase == 2 && b.atk == 'sweep') || (boss.kind == 'dragon' && (s.phase == 1 || (s.phase == 2 && b.atk != 'sweep'))) || (boss.kind == 'lion' && (s.phase == 2 || (s.phase == 1 && (b.atk == 'slam' || (s.turns >> 1) % 2))))) ? b.atk : foe && m == 'beat' && b?.st == 'wind' && boss.kind == 'king' ? (s.phase == 1 ? 'puppet' : s.phase ? { slam: 'roots', orb: 'leaves' }[b.atk] || '' : s.turns % 2 ? '' : 'melt') : foe && m == 'beat' && b?.st == 'wind' && TRICK[boss.kind]?.[b.atk] || '' // new tricks: lava and poison in the giant's and the stag's round two, the pack in the wolf's round three, the dragon's storm
-    const rakes = boss.kind == 'dragon' && b?.st == 'wind' && b.atk == 'sweep' && s.phase != 1, stays = rakes || b?.atk == 'orb' || boss.hot == 'sweep' || (TRICK[boss.kind] && boss.hot) || (boss.kind == 'stag' && boss.hot == 'slam') || ((boss.kind == 'lion' || boss.kind == 'king') && !!boss.hot); boss.rake = rakes ? (s.turns % 2 ? 1 : -1) : 0 // a dragon breathes from where it is, from one side to the other
+    boss.hot = foe && m == 'beat' && b?.st == 'wind' && ((boss.kind == 'giant' && s.phase == 1) || (boss.kind == 'stag' && s.phase > 0) || (boss.kind == 'wolf' && s.phase == 2 && b.atk == 'sweep') || (boss.kind == 'dragon' && (s.phase == 1 || (s.phase == 2 && b.atk != 'sweep'))) || (boss.kind == 'lion' && (s.phase == 2 || (s.phase == 1 && (b.atk == 'slam' || (s.turns >> 1) % 2))))) ? b.atk : foe && m == 'beat' && b?.st == 'wind' && boss.kind == 'king' ? (s.phase == 1 ? 'puppet' : s.phase ? { slam: 'roots', orb: 'leaves' }[b.atk] || '' : s.turns % 2 ? '' : 'melt') : foe && m == 'beat' && b?.st == 'wind' && boss.trick?.[b.atk] || '' // new tricks: lava and poison in the giant's and the stag's round two, the pack in the wolf's round three, the dragon's storm
+    const rakes = boss.kind == 'dragon' && b?.st == 'wind' && b.atk == 'sweep' && s.phase != 1, stays = rakes || b?.atk == 'orb' || boss.hot == 'sweep' || (boss.trick && boss.hot) || (boss.kind == 'stag' && boss.hot == 'slam') || ((boss.kind == 'lion' || boss.kind == 'king') && !!boss.hot); boss.rake = rakes ? (s.turns % 2 ? 1 : -1) : 0 // a dragon breathes from where it is, from one side to the other
     const far = !foe || !b ? 0 : stays ? 0.7 : max(1, STOP[e.type] - size * (boss.quad ? 2 : 1.5) - (heroSize - 1) * 0.5) * (b.lands && !(boss.kind == 'stag' && boss.hot && s.phase == 1) ? 1 : 0.55)
-    const early = boss.hot == 'slam' && boss.kind == 'stag', pose = early ? { ...b, t: b.t < STOMP ? b.t * WIND / STOMP : b.t + WIND - STOMP } : boss.kind == 'lion' && boss.hot ? { ...b, atk: s.phase == 1 ? (b.atk == 'slam' ? 'slam' : 'orb') : { charge: 'slam', slam: 'charge', orb: 'orb' }[b.atk] } : boss.hot == 'puppet' ? { ...b, atk: 'orb' } : boss.hot == 'port' ? { ...b, atk: 'slam' } : boss.hot == 'dig' || boss.hot == 'roll' || boss.hot == 'five' ? { ...b, atk: 'dig' } : b // the poison stag stomps well before the beat, and leaves the rest to its mushrooms
+    const early = boss.hot == 'slam' && boss.kind == 'stag', pose = early ? { ...b, t: b.t < STOMP ? b.t * WIND / STOMP : b.t + WIND - STOMP } : boss.kind == 'lion' && boss.hot ? { ...b, atk: s.phase == 1 ? (b.atk == 'slam' ? 'slam' : 'orb') : { charge: 'slam', slam: 'charge', orb: 'orb' }[b.atk] } : boss.hot == 'puppet' ? { ...b, atk: 'orb' } : boss.hot == 'port' ? { ...b, atk: 'slam' } : boss.hot == 'dig' || boss.hot == 'roll' || boss.hot == 'five' || (boss.hot && boss.kind == 'wild') ? { ...b, atk: 'dig' } : b // the poison stag stomps well before the beat, and leaves the rest to its mushrooms
     const go = actCreature(boss, dt, size, foe && b ? pose : spec?.snuff ? (s.t > 0.5 && s.t < 2.4 ? { st: 'wind', atk: 'orb', t: clamp((s.t - 0.5) / 0.5) * 0.68 } : s.t > 5.2 && s.t < 6.9 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.2) / 0.6) * 0.68 } : null) : spec?.grab ? (s.t > 1.35 && s.t < 2.75 ? { st: 'hit', dodge: 1, t: 0.5 * ease((s.t - 1.35) / 0.3), dur: 1 } : s.t > 3.1 && s.t < 3.7 ? { st: 'wind', atk: 'charge', t: WIND } : s.t > 5.95 && s.t < 7.1 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.95) / 0.55) * 0.68 } : null) : spec?.yarn ? (s.t > 2.65 && s.t < 4.4 ? { st: 'wind', atk: 'charge', t: WIND } : s.t > 5.95 && s.t < 7 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.95) / 0.6) * 0.68 } : null) : spec?.dots ? (s.t > 6.3 && s.t < 7.2 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 6.3) / 0.5) * 0.68 } : null) : spec?.climb || spec?.spin ? (s.t > 5.3 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.3) / 0.7) * 0.68 } : null) : spec?.hunt ? (s.t > 3.2 && s.t < 4.95 ? { st: 'wind', atk: 'charge', t: WIND } : s.t > 5.6 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.6) / 0.7) * 0.68 } : null) : spec?.mount ? (s.t > 5.75 && s.t < 6.95 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.75) / 0.6) * 0.68 } : null) : spec?.sneeze ? (s.t > 6.15 && s.t < 7 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 6.15) / 0.6) * 0.68 } : null) : spec?.pack ? (s.t > 5.5 && s.t < 6.8 ? { st: 'wind', atk: 'slam', t: clamp((s.t - 5.5) / 0.6) * 0.68 } : null) : spec && s.t > 4.6 && s.t < (spec.melt ? 6.3 : 6.6) ? { st: 'wind', atk: 'slam', t: clamp((s.t - 4.6) / 0.8) * 0.68 } : null, far), fwd = boss.fwd = mix(boss.fwd || 0, go, 1 - exp(-35 * dt)), near = far && !stays ? clamp(fwd / far) : 0
     // prowls from side to side, always watching the knight; holds still to attack
     const prowl = foe && m == 'beat' && !won, moving = prowl && (b.st != 'wind' || b.t > WIND + 0.5) && s.idle < 25
@@ -1116,7 +1214,7 @@ function actLevel(dt) {
     const style = foe && b?.dodge ? dodgeStyle(boss) : '', dg = style ? sin(PI * clamp(b.t / b.dur)) : 0; if (style) b.side ??= boss.x > 0 ? -1 : 1
     let z = -boss.d + (won ? 0 : fwd - knock + boss.step - dg * (style == 'guard' ? 0.5 : 1.2)), y = moving ? abs(sin(clock * 4.5)) * 0.22 * steps : 0
     y += dg * (style == 'swoop' ? 2.4 : style == 'aside' ? 1.3 : 0)
-    if (foe && b?.st == 'wind' && b.atk == 'slam' && !['dig', 'bounce', 'roll'].includes(boss.hot)) y += sin(PI * clamp((pose.t - WIND + 0.4) / 0.38)) * 0.9 // leaps, and lands on the beat
+    if (foe && b?.st == 'wind' && b.atk == 'slam' && !(boss.trick && boss.hot)) y += sin(PI * clamp((pose.t - WIND + 0.4) / 0.38)) * 0.9 // leaps, and lands on the beat
     // How a boss changes, all in plain sight: it sinks to the ground, beaten; then the new power spreads over it, piece by piece; then it rises.
     const h = boss.head; if (h) boss.headX ??= h.rotation.x // the twins have two
     if (!spec) boss.slump = 0
@@ -1149,7 +1247,7 @@ function actLevel(dt) {
     if (spec?.melt) meltBody(size); if (spec?.hunt) hunt(dt); if (spec?.pack) burstBody(size); if (spec?.sneeze) sneezeBody(size); if (spec?.climb) climbBody(size); if (spec?.spin) spinBody(size); if (boss.kind == 'lion') catBody(foe && !won ? b : null, dt, size, won); if (boss.kind == 'king') kingBody(foe && !won ? b : null, dt, size, won); if (boss.billows) stormBody(foe && !won && boss.hot ? b : null, size)
     if (boss.rider) { if (won) unseat(dt); else if (foe && (s.phase == 2 || spec?.mount)) ride(dt, spec, foe && b ? pose : null, size) }
     // a dragon flies one big lap, over the knight's head, behind us and back: while the knight is down, and to show off its new self
-    const free = foe && !won && boss.flies && (boss.flies < 1 || s.phase > 0), lap = clamp(!free ? 0 : m == 'phase' ? (spec?.spin || spec?.climb ? 0 : (s.t - 5.3) / 2) : b?.lands && !b.ice ? (b.t - WIND - 0.35) / (DOWN - 0.45) : 0) % 1
+    const free = foe && !won && boss.flies && (boss.flies < 1 || s.phase > 0) && !(boss.trick && boss.hot), lap = clamp(!free ? 0 : m == 'phase' ? (spec?.spin || spec?.climb ? 0 : (s.t - 5.3) / 2) : b?.lands && !b.ice ? (b.t - WIND - 0.35) / (DOWN - 0.45) : 0) % 1
     if (lap) {
       const a = mix(lap, ease(lap), 0.5) * 2 * PI, on = ease(min(lap, 1 - lap) / 0.14), r = STOP[e.type] + 2
       boss.root.position.x += sin(a) * r * 0.95; boss.root.position.z += (1 - cos(a)) * r; boss.root.position.y += on * 2.2 + (1 - cos(a)) * 1.2
@@ -1170,7 +1268,7 @@ function actLevel(dt) {
       if (o || c) { boss.neck[0].rotation.x += -o * 0.95 + c * 0.35; boss.jaw.rotation.x = 0.08 + o * 0.3 + c * 0.55; h.rotation.x = boss.headX - o * 0.6 + sin(b.t * 40) * 0.06 * o + c * 0.3 }
     }
     // what the baddie sends over
-    const dist = foe ? STOP[e.type] : 6, q = b?.st == 'wind' && foe ? ease((b.t - WIND + 0.6) / 0.6) : 0, atk = b?.atk
+    const dist = foe ? STOP[e.type] : 6, q = b?.st == 'wind' && foe ? ease((b.t - WIND + 0.6) / 0.6) : 0, atk = boss.kind == 'wild' && boss.hot ? '' : b?.atk
     const shock = b?.st == 'wind' && foe && (b.lands || atk == 'slam') ? (b.t - WIND) / 0.4 : 0 // a ring of dust where it lands
     wave.visible = shock > 0 && shock < 1; if (wave.visible) { const r = 0.8 + 4 * (1 - (1 - shock) ** 2); wave.position.set(0, 0.2, -s.d - (b.lands ? 0 : 2)); wave.scale.set(r, r, 3); wave.material.opacity = 0.5 * (1 - shock) }
     gust.visible = atk == 'sweep' && !rakes && !boss.hot && q > 0 && q < 1; if (gust.visible) { gust.position.set(boss.x * (1 - q), 0.8, -boss.d + 1 + q * (dist - 3)); gust.material.opacity = 0.6 }
@@ -1312,7 +1410,7 @@ function tick(dt) {
   if (level) { actHero(slow); queasy(slow); actLevel(slow) }
   actGear(slow)
   if (map || s.mode == 'go') { wave.visible = gust.visible = orb.visible = false; halo.material.opacity = 0 } else actHint()
-  camera(dt); dark(); shadows(slow); venom(slow); sky.update(cam, clock); actCoins(dt); drift(dt); blizzard(slow); toybox(slow); throne(slow); tricks(slow); burrow(slow); trampoline(slow); tumble(slow); highFive(slow); hud(dt); song(dt)
+  camera(dt); dark(); shadows(slow); venom(slow); sky.update(cam, clock); actCoins(dt); drift(dt); blizzard(slow); toybox(slow); throne(slow); tricks(slow); burrow(slow); trampoline(slow); tumble(slow); highFive(slow); antics(slow); hud(dt); song(dt)
   const z = map ? 0 : -s.d - 4; sun.target.position.set(0, 0, z); sun.position.set(-14, 24, z + 14)
   gl.render(scene, cam)
 }

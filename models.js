@@ -288,6 +288,9 @@ const grate = (g, m, n = 1, gap = 0.26) => { for (let i = -n; i <= n; i++) { con
 export function portcullis() { // the gate knight's own gate, once it is out. Stands on its spikes
   const g = new T.Group(), iron = mat('#38434f'); grate(g, iron, 2, 0.22); add(g, 'box', '#8a5a34', [0, 1.46, 0], [1.3, 0.2, 0.2]); for (const x of [-0.5, 0, 0.5]) add(g, 'ball', gold(), [x, 1.46, 0.11], 0.06); fuse({ root: g, grow: [] }); return g
 }
+export function dogBone() { // a giant one, lying along x
+  const g = new T.Group(), m = mat('#fff3dc', 0.12); add(g, 'tube', m, [0, 0, 0], [0.19, 1.7, 0.19], [0, 0, Math.PI / 2]); for (const k of [-1, 1]) for (const q of [-1, 1]) add(g, 'ball', m, [k * 0.92, q * 0.2, 0], [0.29, 0.27, 0.26]); fuse({ root: g, grow: [] }); return g
+}
 export function snowball() { // radius 1, lumpy, with bits of the road stuck in it
   const g = new T.Group(), snow = mat('#f2f8fc', 0.08), blue = mat('#cfe3f0', 0.05), stone = mat('#7d8894'), twig = mat('#6b5444'); add(g, 'ball', snow, [0, 0, 0], 0.97)
   for (let i = 0; i < 26; i++) { const y = 1 - (i + 0.5) / 13, r = Math.sqrt(1 - y * y), a = i * 2.4, n = [Math.sin(a) * r, y, Math.cos(a) * r], q = 0.2 + (i * 7 % 5) * 0.035; if (i % 9 == 4) tuft(g, twig, n.map(v => v * 0.85), n, 0.035, 0.5); else add(g, 'crag', i % 7 == 3 ? stone : i % 3 ? snow : blue, n.map(v => v * 0.86), i % 7 == 3 ? 0.15 : q, [i, i * 2, 0]) }
@@ -816,13 +819,16 @@ function beast(o, m, m2, ac) {
   return p
 }
 MAKE.wild = o => { // put together from the parts the rules picked
-  const m = mat(o.c), m2 = mat(o.c2), ac = mat(o.accent), p = (o.beast ? beast : ogre)(o, m, m2, ac), b = p.body, h = p.head, H = o.beast ? ANIMAL[o.animal][0] : 0, steel = mat('#9aa7ae', 0, 0.45), cream = mat('#fff1d6')
+  const m = mat(o.c), m2 = mat(o.c2), ac = mat(o.accent), p = (o.beast ? beast : ogre)(o, m, m2, ac), b = p.body, h = p.head, H = o.beast ? ANIMAL[o.animal][0] : 0, steel = mat('#9aa7ae', 0, 0.45), cream = mat('#fff1d6'), bare = h.children.length
   if (o.hat == 'crown') { crown(h, 0.38, 0.4, 8, gold(), 0.45); for (let i = 0; i < 4; i++) add(h, 'ball', ac, [Math.sin(i * 1.571) * 0.42, 0.4, Math.cos(i * 1.571) * 0.42], 0.07) }
   if (o.hat == 'horns') for (const k of [-1, 1]) chain(h, cream, [[k * 0.3, 0.28, -0.05], [k * 0.72, 0.36, -0.05], [k * 0.98, 0.68, 0.05], [k * 0.92, 1.08, 0.18]], 0.17, 0.1)
   if (o.hat == 'shroom') { const c = group(h, 0, 0.38, -0.1); c.rotation.x = -0.12; add(c, 'cap', ac, [0, 0, 0], [1.12, 0.85, 1.08]); add(c, 'cone', cream, [0, 0, 0], [0.98, 0.24, 0.95], [Math.PI, 0, 0]); for (const [a, y, r] of [[0.4, 0.4, 0.2], [-0.6, 0.62, 0.16], [1.6, 0.45, 0.2], [2.7, 0.55, 0.2], [-1.7, 0.35, 0.18], [-2.7, 0.7, 0.15], [-0.15, 0.2, 0.1]]) { const R = capR(y); add(c, 'ball', cream, [Math.sin(a) * R * 1.12, y * 0.85, Math.cos(a) * R * 1.08], [r, r * 0.85, r * 0.35], [-0.6 * Math.cos(a), a, 0]) } }
   if (o.hat == 'helmet') { add(h, 'dome', steel, [0, 0.17, -0.04], [0.57, 0.5, 0.57]); add(h, 'hoop', gold(), [0, 0.2, -0.04], [0.56, 0.56, 0.8], [Math.PI / 2, 0, 0]); add(h, 'box', gold(), [0, 0.1, 0.55], [0.08, 0.34, 0.06]); for (let i = 0; i < 5; i++) tuft(h, ac, [0, 0.64 - i * i * 0.022, 0.18 - i * 0.16], [0, 1, -0.4 - i * 0.35], 0.3, 0.72 - i * 0.04, 'flame') }
   if (o.hat == 'leaves') { for (let i = 0; i < 12; i++) { const a = i * 2.4, r = i < 7 ? 1 : 0.35; tuft(h, i % 3 ? '#8fb04e' : '#c7d36a', [Math.sin(a) * 0.3 * r, 0.33 + (1 - r) * 0.12, Math.cos(a) * 0.3 * r - 0.05], [Math.sin(a) * r, 0.75, Math.cos(a) * r - 0.1], 0.36, 0.72, 'petal') } for (const [x, z] of [[0.2, 0.25], [-0.25, 0.15], [0.05, -0.3]]) add(h, 'ball', ac, [x, 0.56, z], 0.11) }
   if (o.hat == 'spikes') for (let i = 0; i < 6; i++) for (const k of i % 2 ? [0] : [-1, 1]) o.beast ? tuft(b, ac, [k * 0.18, H + 0.88 * (i < 1 ? 1.05 : 1) - Math.max(0, i - 3) * 0.06, 0.5 - i * 0.3], [k * 0.35, 1, -0.55], 0.17, 0.75) : tuft(b, ac, [k * 0.3, 2.85 - i * 0.24, -0.6 - Math.sin(i * 0.6) * 0.14], [k * 0.4, 0.75, -1], 0.18, 0.8)
+  if (o.hat == 'spikes' && !o.beast) { add(h, 'dome', steel, [0, 0.2, -0.04], [0.52, 0.36, 0.52]); add(h, 'hoop', ac, [0, 0.22, -0.04], [0.52, 0.52, 0.9], [Math.PI / 2, 0, 0]); for (let i = 0; i < 9; i++) { const a = i * 0.785, r = i < 8 ? 1 : 0; tuft(h, ac, [Math.sin(a) * 0.36 * r, 0.42 + (1 - r) * 0.1, Math.cos(a) * 0.36 * r - 0.04], [Math.sin(a) * r, 0.7, Math.cos(a) * r], 0.12, 0.5) } } // a grump wears his spikes on his head, too
+  if (!o.beast) p.hat = bend(h, [0, 0.5, -0.05], (v, q) => h.children.indexOf(q) >= bare) // it comes off
+  if (o.animal == 'BUNNY' && o.beast) p.ears = [-1, 1].map(k => bend(h, [k * 0.2, 0.36, -0.1], (v, q) => v.y > 0.9 && v.x * k > 0 && q.scale.y > 0.5 && q.scale.x < 0.2))
   if (o.wings) for (const k of [-1, 1]) { const w = plumes(b, k, ac, m2, 1.05); w.position.set(k * 0.42, o.beast ? H + 0.55 : 2.35, o.beast ? -0.1 : -0.6); p.wings.push(w) }
   p.root.traverse(o => { if (o.isMesh && o.geometry != geos.skin && Math.max(...o.scale) < 0.5) o.castShadow = false }); if (o.beast) { p.hips = bend(b, [0, H + 0.2, -0.6], o => o.z < -0.75); p.neck = [bend(b, [0, H + 0.4, 0.6], o => o.z > 0.8 && o.y > H + 0.2)]; if (o.animal == 'HOUND') p.whip = whip(p.tail, [[0, 0.18, -0.45], [0, 0.6, -0.75]]) } else hinge(p, 1.15, o => o.y > 1.2, -0.45, 0.08, -0.92, 0.02)
   return fuse(p)
