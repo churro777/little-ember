@@ -288,6 +288,13 @@ const grate = (g, m, n = 1, gap = 0.26) => { for (let i = -n; i <= n; i++) { con
 export function portcullis() { // the gate knight's own gate, once it is out. Stands on its spikes
   const g = new T.Group(), iron = mat('#38434f'); grate(g, iron, 2, 0.22); add(g, 'box', '#8a5a34', [0, 1.46, 0], [1.3, 0.2, 0.2]); for (const x of [-0.5, 0, 0.5]) add(g, 'ball', gold(), [x, 1.46, 0.11], 0.06); fuse({ root: g, grow: [] }); return g
 }
+export function bouncer() { // a mushroom as wide as a trampoline. top: squash it
+  const g = new T.Group(), m = mat('#f2d9a6', 0.16), m2 = mat('#d3ae74', 0.12), red = mat('#c23f34'), dots = mat('#fff1d6'), top = g.top = group(g, 0, 0.75, 0)
+  add(g, 'ball', m, [0, 0.15, 0], [0.8, 0.4, 0.8]); add(g, 'pole', m, [0, 0.5, 0], [0.52, 1.1, 0.52]); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; tuft(g, i % 2 ? dots : m2, [Math.sin(a) * 0.42, 0.72, Math.cos(a) * 0.42], [Math.sin(a), -0.8, Math.cos(a)], 0.2, 0.42) }
+  add(top, 'cap', red, [0, 0, 0], [1.75, 0.85, 1.75]); add(top, 'cone', mat('#f3c98c', 0.3), [0, -0.02, 0], [1.55, 0.35, 1.55], [Math.PI, 0, 0]); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; add(top, 'box', m2, [Math.sin(a) * 0.98, -0.02, Math.cos(a) * 0.98], [0.04, 0.16, 0.95], [0, a, 0]) }
+  for (const [a, y, r] of [[0.2, 0.35, 0.28], [1.2, 0.5, 0.24], [2.1, 0.32, 0.28], [3.1, 0.5, 0.26], [4, 0.34, 0.28], [5.1, 0.48, 0.25], [0.7, 0.12, 0.16], [2.7, 0.14, 0.17], [4.6, 0.13, 0.16], [5.7, 0.2, 0.18]]) { const R = capR(y); add(top, 'ball', dots, [Math.sin(a) * R * 1.75, y * 0.85, Math.cos(a) * R * 1.75], [r, r * 0.4, r], [Math.cos(a) * (1.2 - y), 0, -Math.sin(a) * (1.2 - y)]) } add(top, 'ball', dots, [0, 0.84, 0], [0.36, 0.08, 0.36])
+  fuse({ root: g, grow: [] }); return g
+}
 export function bigClaw() { // the old crab's huge claw, straight up out of the ground. jaws: open them with rotation.z
   const g = new T.Group(), m = mat('#cf6a50'), m2 = mat('#f0b48a'), shell = mat('#a34a48'), bone_ = mat('#f3e3c8'), weed = mat('#4f8a72')
   add(g, 'pole', m, [0, -0.2, 0], [0.5, 2, 0.46]); add(g, 'ball', m, [0.08, 1.25, 0], [0.95, 0.8, 0.6]); add(g, 'hoop', shell, [0, 0.42, 0], [0.56, 0.52, 1.5], [Math.PI / 2, 0, 0])

@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { newGame, minion, ARMOR, AMBER, REGIONS, LAST, WIND, HIT, OPEN, INTRO, PHASE, BUMP, STOP, DOWN, nips } from './sim.js'
-import { knight, armorPiece, weapon, form, grown, CHANGE, moonball, lavaHand, lavaEye, lavaPool, fireball, shadowWolf, moonEgg, poisonShroom, yarnSun, starPaw, cosmos, vine as root, rootArm, portcullis, bigClaw, leafBlade, kingShadow, tinyKing, umbra, puppet, geos, creature, puff, add, mat, glow } from './models.js'
+import { knight, armorPiece, weapon, form, grown, CHANGE, moonball, lavaHand, lavaEye, lavaPool, fireball, shadowWolf, moonEgg, poisonShroom, yarnSun, starPaw, cosmos, vine as root, rootArm, portcullis, bigClaw, bouncer, leafBlade, kingShadow, tinyKing, umbra, puppet, geos, creature, puff, add, mat, glow } from './models.js'
 import { buildLevel, makeSky, makeMap } from './world.js'
 import { makeStorm } from './storm.js'
 import { audio, music, sfx, sleep } from './sound.js'
 
-const { sin, cos, min, max, PI, abs, exp } = Math
+const { sin, cos, min, max, PI, abs, exp, sqrt } = Math
 const clamp = (v, a = 0, b = 1) => max(a, min(b, v)), ease = p => (p = clamp(p), p * p * (3 - 2 * p)), mix = (a, b, p) => a + (b - a) * p
 const el = id => document.getElementById(id), show = (id, on, text) => { if (text !== undefined && on) el(id).textContent = text; el(id).classList.toggle('on', !!on) }
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1 // less camera swirl if the device asks for it
@@ -582,7 +582,7 @@ function throne(dt) { // his lights, puppets, roots and leaves
   if (pyre.visible = fires.k > 0.01) { for (let i = 0; i < PYRE; i++) { const l = (clock * 1.3 + i * 0.618) % 1, a = i * 1.7 + clock * 2.5, R = fires.S * (0.9 - 0.45 * l) * (0.45 + (i * 0.377 % 1) * 0.75); q0.position.set(fires.x + sin(a) * R, l * fires.S * 4.4, fires.z + cos(a) * R); q0.rotation.set(0, a, 0); const k = fires.k * fires.S * (1.15 - l); q0.scale.set(k * 0.75, k * 1.6, k * 0.75); q0.updateMatrix(); pyre.setMatrixAt(i, q0.matrix) } pyre.instanceMatrix.needsUpdate = true }
 }
 // One trick each for the mini bosses, in place of one of their plain moves.
-const TRICK = { gate: { charge: 'port' }, crab: { slam: 'dig' } }
+const TRICK = { gate: { charge: 'port' }, crab: { slam: 'dig' }, mushroom: { slam: 'bounce' } }
 // The Gate Knight throws his own gate up into the sky, drops it on us, and hauls it back in by its chain.
 const gate = portcullis(), blot = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#0b0a12', transparent: true, depthWrite: false })), LINKS = 24, links = new T.InstancedMesh(geos.hoop, mat('#4a5663'), LINKS), hearth = glow('#ffb84a', 1, 0), landed = new T.Vector3(), belly = new T.Vector3()
 links.frustumCulled = false; links.castShadow = true; scene.add(gate, blot, links, hearth); let portT = -1, held = false
@@ -635,6 +635,40 @@ function burrow(dt) {
   }
   if (t >= WIND && back < 1) { mound.visible = true; mound.position.copy(landed).setY(-0.05); mound.scale.setScalar(1.75 * (1 - back)) } // what it broke through
   if (hit(WIND)) { sfx.thud(); burst(v3.copy(landed).setY(0.4), 40, 7, 2, DUST) } for (const T of dug ? [0.12, 0.6, 0.9] : [0.12]) if (hit(WIND + T)) sfx.snap()
+}
+// The Mushroom King thumps up a mushroom as wide as a trampoline, hops on, goes up out of sight, and comes down on us bottom first. Then he bounces home.
+const pad = bouncer(), shade = new T.Mesh(new T.CircleGeometry(0.5, 20).rotateX(-PI / 2), blot.material), SPORES = ['#f2d9a6', '#c23f34', '#ffb648'].map(c => new T.Color(c)); scene.add(pad, shade); let padT = -1, sat = false, padX = 1
+function trampoline(dt) {
+  pad.visible = shade.visible = false; if (boss?.kind != 'mushroom') { padT = -1; return }
+  const p = boss, r = p.root, S = r.scale.x, b = s.beat, was = padT; if (p.friend) { padT = -1; bolt(dt); return }
+  if (!game.foe() || s.mode != 'beat') { if (padT >= 0) r.rotation.x = 0; padT = -1; return }
+  if (p.hot == 'bounce') { padT = b.t; sat = b.lands; if (was < 0 || was > padT) padX = way(); if (padT < WIND) landed.set(0, 0, -s.d - (sat ? 0.3 : 2.1)) } else if (padT >= 0) padT += dt
+  if (padT < 0) return
+  const t = padT, hit = T => was < T && t >= T || (was > t && t >= T), H = WIND + (sat ? 1.15 : 0.4), END = H + 0.55, TOP = 1.45, home = q1.copy(r.position), spot = v3.set(innerWidth < innerHeight ? home.x * 0.4 + 0.9 * padX : home.x + 2.5 * padX, 0, home.z + 0.7), arc = q => sin(PI * clamp(q))
+  if (t > END) { r.rotation.x = 0; padT = -1; return }
+  let sq = 1, spin = 0 // how tall he is, and how far round
+  const press = t < 0.44 ? 0 : t < 0.58 ? ease((t - 0.44) / 0.1) : -exp(-5 * (t - 0.58)) * cos((t - 0.58) * 26) * 0.7, up = boing((t - 0.04) / 0.2) * (1 - ease((t - H) / 0.3)), lid = 1 - 0.5 * press
+  if (pad.visible = up > 0.01) { pad.position.copy(spot); pad.scale.setScalar(up); pad.top.scale.set(1 + 0.14 * press, lid, 1 + 0.14 * press); pad.top.position.y = 0.75 - 0.3 * press }
+  if (t < 0.2) sq = 1 - 0.22 * arc(t / 0.24) // crouches
+  else if (t < 0.44) { const q = (t - 0.2) / 0.24; r.position.lerp(spot, q); r.position.y = TOP * q + arc(q) * 1.1; sq = 1 + 0.12 * arc(q) }
+  else if (t < 0.58) { r.position.copy(spot).setY(TOP - 0.72 * press); sq = 1 - 0.38 * press }
+  else if (t < 0.9) { const q = (t - 0.58) / 0.3; r.position.copy(spot).lerp(landed, clamp(q) * 0.6); r.position.y = 0.73 + 14 * q; sq = 1.22 }
+  else if (t < WIND) { const q = (t - 0.9) / (WIND - 0.9); r.position.copy(landed).setY(14 * (1 - q * q) - 0.35 * S * q); spin = -2 * PI * (1 - ease(q)); sq = 1.12 }
+  else if (t < H) { const w = t - WIND; r.position.copy(landed).setY(-0.35 * S + (sat ? abs(sin(w * 9)) * 0.5 * exp(-2.6 * w) * (w > 0.12) : 0)); sq = 1 - 0.5 * exp(-7 * w) * cos(w * 22) - 0.25 * ease((w - H + WIND + 0.14) / 0.12) }
+  else { const q = (t - H) / 0.55; r.position.lerpVectors(landed, home, ease(q)); r.position.y = arc(q) * 3.4 - 0.35 * S * (1 - q); spin = -2 * PI * ease(q); sq = 1 + 0.15 * arc(q) } // a backflip home
+  const c = 1.7 * S * sq; r.rotation.x = spin; r.position.y += c * (1 - cos(spin)); r.position.z -= c * sin(spin); r.scale.set(S / sqrt(sq), S * sq, S / sqrt(sq))
+  const sit = ease((t - 0.66) / 0.15) * (1 - ease((t - H) / 0.15)); p.legs.forEach(l => { l.rotation.x = -1.1 * sit })
+  if (hit(0.05)) { sfx.pop(); burst(q0.position.copy(spot).setY(0.3), 20, 4, 1.6, DUST) } if (hit(0.44)) sfx.boing(0); if (hit(0.58)) { sfx.boing(5); sfx.whoosh(); burst(q0.position.copy(spot).setY(1.4), 24, 5, 1.8, SPORES) }
+  if (t > 0.5 && t < WIND) { const k = ease((t - 0.55) / 0.6), m = marks[2]; shade.visible = true; shade.position.copy(landed).setY(0.11); shade.scale.setScalar(mix(0.6, 3.6, k)); blot.material.opacity = 0.55 * k; m.visible = true; m.position.copy(landed).setY(0.12); m.scale.setScalar(mix(3.4, 2, k)); m.material.opacity = 0.8 * k }
+  if (hit(WIND)) { sfx.thud(); sfx.boing(-1); if (!sat) smash(landed); burst(q0.position.copy(landed).setY(0.4), 44, 7, 2, SPORES) } if (hit(H)) sfx.boing(3); if (hit(END - 0.03)) { sfx.plop(0); burst(q0.position.copy(home).setY(0.2), 14, 4, 1.6, DUST) }
+}
+function bolt(dt) { // beaten, but no friend of ours: he jumps out of his skin and runs off into the woods. We meet him again on the stag
+  const p = boss, r = p.root, was = p.ran || 0, t = p.ran = was + dt, now = T => was < T && t >= T, fright = sin(PI * clamp((t - 0.25) / 0.4)), run = clamp((t - 0.8) / 0.3), go = max(0, t - 0.8), back = ease((t - 1.75) / 0.12) * (1 - ease((t - 2.15) / 0.12)), step = go * 21
+  if (!(r.visible = t < 3.4)) return
+  r.scale.setScalar(p.big * mix(1, 0.62, ease(t / 0.5)) * (1 - ease((t - 3) / 0.4))); r.scale.y *= 1 + 0.25 * fright
+  r.position.set((p.x || 0) + go * 4.3, fright * 1.3 + abs(sin(step / 2)) * 0.4 * run, -p.d - go * 4.6); r.rotation.set(0.22 * run, mix(0, 2.4, ease((t - 0.65) / 0.2)) - 2 * back, sin(step / 2) * 0.16 * run) // one look over his shoulder
+  p.legs.forEach((l, i) => { l.rotation.x = sin(step / 2 + i * PI) * 0.9 * run }); p.armL.rotation.x = -2.5 * max(fright, run) + sin(step) * 0.4 * run; p.armR.rotation.x = -2.5 * max(fright, run) - sin(step) * 0.4 * run
+  if (now(0.27)) sfx.yip(4); if (now(1.75)) sfx.yip(2); for (let i = 0; i < 9; i++) if (now(0.9 + i * 0.28)) { sfx.plop(i % 2 * 2); burst(q0.position.copy(r.position).setY(0.2), 6, 2.5, 1.3, i % 2 ? SPORES : DUST) }
 }
 // gold: coins pop out, hang for a moment, then fly to the knight and count up at the top of the screen
 const COINS = 60, coinMesh = new T.InstancedMesh(new T.CylinderGeometry(0.24, 0.24, 0.06, 14).rotateX(PI / 2), new T.MeshStandardMaterial({ color: '#ffc93c', emissive: '#c98a10', emissiveIntensity: 1, metalness: 0.5, roughness: 0.35 }), COINS)
@@ -1022,7 +1056,7 @@ function actLevel(dt) {
     const style = foe && b?.dodge ? dodgeStyle(boss) : '', dg = style ? sin(PI * clamp(b.t / b.dur)) : 0; if (style) b.side ??= boss.x > 0 ? -1 : 1
     let z = -boss.d + (won ? 0 : fwd - knock + boss.step - dg * (style == 'guard' ? 0.5 : 1.2)), y = moving ? abs(sin(clock * 4.5)) * 0.22 * steps : 0
     y += dg * (style == 'swoop' ? 2.4 : style == 'aside' ? 1.3 : 0)
-    if (foe && b?.st == 'wind' && b.atk == 'slam' && boss.hot != 'dig') y += sin(PI * clamp((pose.t - WIND + 0.4) / 0.38)) * 0.9 // leaps, and lands on the beat
+    if (foe && b?.st == 'wind' && b.atk == 'slam' && boss.hot != 'dig' && boss.hot != 'bounce') y += sin(PI * clamp((pose.t - WIND + 0.4) / 0.38)) * 0.9 // leaps, and lands on the beat
     // How a boss changes, all in plain sight: it sinks to the ground, beaten; then the new power spreads over it, piece by piece; then it rises.
     const h = boss.head; if (h) boss.headX ??= h.rotation.x // the twins have two
     if (!spec) boss.slump = 0
@@ -1193,7 +1227,7 @@ function hud(dt) {
   const cue = (at, text) => { if (s.t >= at && s.t - dt < at) banner(text, 3) }
   if (m == 'intro') cue(0.6, foe.name)
   if (m == 'phase') cue(reveal(), foe.names[s.phase])
-  if (m == 'win') { cue(s.region == LAST ? 3.7 : 0.6, e.type == 'mini' ? 'NEW FRIEND' : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(4.2, REGIONS[s.region].gear); if (s.t > 4.2 && s.t - dt <= 4.2) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g, s.armor, s.region == 2 ? AMBER : s.weapon); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
+  if (m == 'win') { cue(s.region == LAST ? 3.7 : 0.6, e.type == 'mini' ? (boss.kind == 'mushroom' ? 'HE RAN AWAY!' : 'NEW FRIEND') : s.region == LAST ? 'THE TREE IS LIT' : 'GREAT EMBER FOUND'); if (e.type == 'boss' && s.region < LAST) { cue(4.2, REGIONS[s.region].gear); if (s.t > 4.2 && s.t - dt <= 4.2) { const g = [...s.gear]; g[s.region] = 1; hero.gear(g, s.armor, s.region == 2 ? AMBER : s.weapon); burst(v3.copy(hero.root.position).setY(1.4), 20, 2) } } }
   if (m == 'end') cue(2, 'LITTLE EMBER')
 }
 
@@ -1218,7 +1252,7 @@ function tick(dt) {
   if (level) { actHero(slow); queasy(slow); actLevel(slow) }
   actGear(slow)
   if (map || s.mode == 'go') { wave.visible = gust.visible = orb.visible = false; halo.material.opacity = 0 } else actHint()
-  camera(dt); dark(); shadows(slow); venom(slow); sky.update(cam, clock); actCoins(dt); drift(dt); blizzard(slow); toybox(slow); throne(slow); tricks(slow); burrow(slow); hud(dt); song(dt)
+  camera(dt); dark(); shadows(slow); venom(slow); sky.update(cam, clock); actCoins(dt); drift(dt); blizzard(slow); toybox(slow); throne(slow); tricks(slow); burrow(slow); trampoline(slow); hud(dt); song(dt)
   const z = map ? 0 : -s.d - 4; sun.target.position.set(0, 0, z); sun.position.set(-14, 24, z + 14)
   gl.render(scene, cam)
 }
