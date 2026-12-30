@@ -28,7 +28,7 @@ const boss = (names, kind, ...atk) => ({ names, name: names[0], kind, atk, hits:
 export const REGIONS = [
   { name: 'GREEN HILLS', mini: mini('GRUMPY GATE KNIGHT', 'gate', 'sweep', 'charge'), boss: boss(['STONE GIANT', 'HEART OF THE MOUNTAIN', 'THE GOLDEN COLOSSUS'], 'giant', 'slam', 'sweep', 'orb'), gear: 'LEAF CAPE' },
   { name: 'MOON LAKE', mini: mini('GIANT CRAB', 'crab', 'slam', 'sweep'), boss: boss(['MOON WOLF', 'MIDNIGHT WOLF', 'WOLF OF THE FULL MOON'], 'wolf', 'charge', 'sweep', 'orb'), gear: 'MOON HORNS' },
-  { name: 'RED WOODS', mini: mini('MUSHROOM KING', 'mushroom', 'orb', 'slam'), boss: boss(['GREAT STAG', 'POISON STAG', 'KING OF THE GOLDEN WOOD'], 'stag', 'slam', 'charge', 'orb'), gear: 'AMBER SWORD' },
+  { name: 'RED WOODS', mini: mini('MUSHROOM KING', 'mushroom', 'orb', 'slam'), boss: boss(['GREAT STAG', 'POISON STAG', 'THE MUSHROOM KING RIDES'], 'stag', 'slam', 'charge', 'orb'), gear: 'AMBER SWORD' },
   { name: 'SNOW PEAKS', mini: mini('ICE TROLL', 'troll', 'slam', 'orb'), boss: boss(['FROST DRAGON', 'DRAGON OF THE STORM', 'THE CROWN OF WINTER'], 'dragon', 'sweep', 'slam', 'orb'), gear: 'FROST SHIELD' },
   { name: 'SKY CITY', mini: mini('WINGED TWINS', 'twins', 'charge', 'sweep'), boss: boss(['STAR LION', 'LION OF THE SUN', 'LION OF THE NIGHT SKY'], 'lion', 'charge', 'slam', 'orb'), gear: 'STAR CROWN' },
   { name: 'THE GOLDEN TREE', boss: { ...boss(['SHADOW KING', 'KING OF VIOLET FLAME', 'LORD OF THE GOLDEN TREE'], 'king', 'slam', 'sweep', 'orb'), hits: [10, 10, 14] } },

@@ -71,6 +71,9 @@ export const sfx = {
   ah: i => tone(250 + i * 70, 430 + i * 170, 0.32 + i * 0.12, 0.1, 'triangle', 0, 0.12),
   choo: big => { hiss(3200, 500, big ? 0.9 : 0.4, big ? 0.35 : 0.2); tone(620, 110, big ? 0.4 : 0.22, big ? 0.3 : 0.16); if (big) tone(90, 38, 0.8, 0.5, 'sine') },
   plop: i => tone(170 + i * 28, 420 + i * 55, 0.11, 0.24, 'sine'),
+  laugh: () => { for (let i = 0; i < 5; i++) tone(210 - i * 14, 130 - i * 8, 0.13, 0.26, 'triangle', i * 0.17, 0.02) }, // ho ho ho
+  shing: () => { hiss(2500, 7000, 0.4, 0.08); chime([24, 31, 36], 0.04, 0.07) },
+  twang: () => { tone(330, 150, 0.35, 0.16, 'triangle'); tone(660, 310, 0.25, 0.06) },
   hic: () => tone(380, 820, 0.08, 0.16),
   aid: what => what == 'moon' ? chime([12, 19], 0.1, 0.12) : hiss(300, 1100, 0.45, 0.14, 0, 0.15),
   thud: () => { tone(85, 32, 1.2, 0.6, 'sine'); hiss(500, 90, 0.9, 0.25) },
