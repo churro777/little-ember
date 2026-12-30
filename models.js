@@ -57,6 +57,16 @@ const base = () => { const root = new T.Group(), body = group(root); return { ro
 // grow[0] appears in phase two, grow[1] in phase three
 // gives a stiff row of parts joints: parts[i] turns with joint i, at at[i], which hangs from the joint before it
 const joints = (to, parts, at) => parts.map((list, i) => { const w = at[i - 1] || [0, 0, 0], g = to = group(to, ...at[i].map((v, k) => v - w[k])); for (const o of list) { o.position.sub(new T.Vector3(...at[i])); g.add(o) } return g })
+// gives a finished part a joint: the pieces that pick chooses now turn about the point `at`
+const bend = (to, at, pick) => { const list = to.children.filter(o => pick(o.position, o)), g = group(to, ...at); for (const o of list) { o.position.sub(g.position); g.add(o) } return g }
+// the same, over and over along a tail, front to back
+const whip = (to, pts) => pts.map((q, i) => to = bend(to, q.map((v, k) => v - (pts[i - 1]?.[k] || 0)), (o, w) => o.z < q[2] - (pts[i - 1]?.[2] || 0)))
+// knees, elbows and a waist, for those on two legs. up: which pieces of the body are above the waist
+const elbows = (p, x, y, z = 0) => { for (const [k, arm, low] of [[1, 'armL', 'lowL'], [-1, 'armR', 'lowR']]) p[low] = bend(p[arm], [k * x, y, z], o => o.y < y - 0.02) }
+function hinge(p, waist, up, knee, ...elbow) {
+  for (const l of p.legs) if (knee) { l.low = bend(l, [0, knee, 0], o => o.y < knee - 0.02); l.fold = 1 }
+  elbows(p, ...elbow); p.waist = bend(p.body, [0, waist, 0], (o, w) => !p.legs.includes(w) && up(o))
+}
 const later = (p, n, o) => { p.grow[n].push(o); return o }
 
 // The armor, one function a piece: worn by the knight, and floating out of a chest. Each builds around the joint that carries it. m: steel, gd: the golden trim
@@ -269,7 +279,7 @@ const MAKE = {
     const w = p.pole = group(p.armR, -0.04, -1.02, 0.68); add(w, 'tube', wood2, [0, 0.65, 0.12], [0.075, 3.1, 0.075]); add(w, 'cone', gold(), [0, 2.5, 0.12], [0.13, 0.75, 0.1]); add(w, 'box', m, [0, 1.85, 0.42], [0.07, 0.42, 0.5]); add(w, 'tube', m, [0, 1.85, 0.62], [0.46, 0.06, 0.34], [0, 0, Math.PI / 2]); add(w, 'cone', m, [0, 1.9, -0.18], [0.12, 0.55, 0.06], [-Math.PI / 2, 0, 0]); add(w, 'tube', gold(), [0, 1.52, 0.12], [0.11, 0.12, 0.11])
     const d = p.shield = group(p.armL, 0.12, -1.02, 0.78), door = group(d, 0, 0, 0.26); add(door, 'tube', iron, [0, 0.62, -0.02], [0.68, 0.1, 0.68], [Math.PI / 2, 0, 0]); add(door, 'box', iron, [0, -0.1, -0.02], [1.36, 1.5, 0.1]); add(door, 'tube', wood, [0, 0.62, 0.04], [0.58, 0.12, 0.58], [Math.PI / 2, 0, 0]); for (let i = 0; i < 4; i++) add(door, 'box', i % 2 ? wood : wood2, [(i - 1.5) * 0.29, -0.08, 0.05], [0.28, 1.36, 0.12])
     for (const y of [0.5, -0.45]) { add(door, 'box', iron, [0, y, 0.12], [1.2, 0.13, 0.07]); for (const x of [-0.45, 0, 0.45]) add(door, 'ball', gold(), [x, y, 0.17], 0.06) } add(door, 'hoop', gold(), [0, 0.02, 0.17], [0.17, 0.17, 0.25])
-    p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.5) o.castShadow = false }); return fuse(p)
+    p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.5) o.castShadow = false }); hinge(p, 1.1, o => o.y > 1.02, -0.5, 0, -0.78); return fuse(p)
   },
   crab() { // an old crab of the moon lake: a craggy shell full of barnacles and crystals, and one claw much too big
     const p = base(), b = p.body, m = mat('#cf6a50'), m2 = mat('#f0b48a'), shell = mat('#a34a48'), lump = mat('#8a3c44'), bone_ = mat('#f3e3c8'), weed = mat('#4f8a72'), lit = shine('#8fe3f0', 0.6), pearl = shine('#eaf4ff', 0.8); p.sink = 0.5
@@ -282,15 +292,15 @@ const MAKE = {
     // crystals on top, holding a pearl like a little moon
     for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; tuft(c, lit, [Math.sin(a) * 0.36, 0.88, Math.cos(a) * 0.32], [Math.sin(a) * 0.75, 1, Math.cos(a) * 0.75], 0.16, i % 2 ? 0.6 : 0.95) } add(c, 'ball', pearl, [0, 1.28, 0], 0.34); const g = glow('#bfeaff', 2, 0.35); g.position.y = 1.3; c.add(g); for (const [x, z] of [[1.1, 0.3], [-1.15, -0.1], [0.75, -0.75]]) for (let i = 0; i < 3; i++) tuft(c, lit, [x + Math.sin(i * 2) * 0.1, 0.62, z + Math.cos(i * 2) * 0.1], [x * 0.5 + Math.sin(i * 2) * 0.5, 1, z * 0.5 + Math.cos(i * 2) * 0.5], 0.1, 0.52 - i * 0.08)
     // eight bent legs
-    for (let i = 0; i < 8; i++) { const k = i % 2 ? 1 : -1, z = (i >> 1) * 0.42 - 0.95, l = group(b, k * 1.15, 1.1, z), s = z * 0.45; chain(l, m, [[0, 0, 0], [k * 0.95, 0.28, s], [k * 1.42, -0.42, s * 1.5], [k * 1.62, -1.1, s * 1.8]], 0.19, 0.11); add(l, 'ball', m2, [k * 0.95, 0.28, s], 0.17); p.legs.push(l) }
+    for (let i = 0; i < 8; i++) { const k = i % 2 ? 1 : -1, z = (i >> 1) * 0.42 - 0.95, l = group(b, k * 1.15, 1.1, z), s = z * 0.45; chain(l, m, [[0, 0, 0], [k * 0.95, 0.28, s], [k * 1.42, -0.42, s * 1.5], [k * 1.62, -1.1, s * 1.8]], 0.19, 0.11); add(l, 'ball', m2, [k * 0.95, 0.28, s], 0.17); l.side = k; l.tip = bend(l, [k * 0.95, 0.28, s], o => o.x * k > 1); p.legs.push(l) }
     // claws: a small one for snipping, a huge one for thumping
     for (const k of [-1, 1]) {
       const a = group(b, k * 1.2, 1.15, 0.8); add(a, 'ball', m, [0, 0, 0], 0.27); chain(a, m, [[0, 0, 0], [k * 0.62, 0.02, 0.32]], 0.22, 0.22, 'pole'); const w = group(a, k * 0.62, 0, 0.35); w.scale.setScalar(k > 0 ? 1.25 : 0.82); w.rotation.y = -k * 0.45; add(w, 'ball', m, [0, -0.05, 0.42], [0.46, 0.4, 0.6]); add(w, 'crag', shell, [k * 0.08, 0.2, 0.36], [0.4, 0.22, 0.5]); for (let i = 0; i < 3; i++) tuft(w, bone_, [k * (0.3 - i * 0.06), 0.24, 0.1 + i * 0.24], [k * 0.5, 1, 0], 0.08, 0.22)
-      chain(w, m, [[k * 0.2, 0, 0.8], [k * 0.36, 0, 1.25], [k * 0.12, -0.02, 1.68]], 0.24, 0.17); chain(w, m2, [[-k * 0.2, -0.05, 0.8], [-k * 0.28, -0.05, 1.12], [-k * 0.1, -0.05, 1.45]], 0.17, 0.12); for (let i = 0; i < 3; i++) add(w, 'cone', bone_, [k * (0.16 + (i == 1 ? 0.02 : -0.02)), 0, 1 + i * 0.17], [0.05, 0.16, 0.05], [0, 0, k * 1.57]); p[k > 0 ? 'armL' : 'armR'] = a
+      chain(w, m, [[k * 0.2, 0, 0.8], [k * 0.36, 0, 1.25], [k * 0.12, -0.02, 1.68]], 0.24, 0.17); chain(w, m2, [[-k * 0.2, -0.05, 0.8], [-k * 0.28, -0.05, 1.12], [-k * 0.1, -0.05, 1.45]], 0.17, 0.12); for (let i = 0; i < 3; i++) add(w, 'cone', bone_, [k * (0.16 + (i == 1 ? 0.02 : -0.02)), 0, 1 + i * 0.17], [0.05, 0.16, 0.05], [0, 0, k * 1.57]); p[k > 0 ? 'armL' : 'armR'] = a; p[k > 0 ? 'lowL' : 'lowR'] = w; const f = bend(w, [-k * 0.2, -0.05, 0.75], o => o.x * k < -0.05 && o.z > 0.8); f.userData.side = k; (p.pinch ??= []).push(f)
     }
     // eyes on stalks, peeping out from under the shell
     const h = p.head = group(b, 0, 1.95, 1.62); for (const k of [-1, 1]) { chain(h, m, [[k * 0.28, -0.75, -0.55], [k * 0.36, -0.42, -0.12], [k * 0.36, 0, 0]], 0.1, 0.09, 'pole'); add(h, 'ball', shell, [k * 0.36, 0.1, -0.06], [0.28, 0.28, 0.22]); add(h, 'ball', shell, [k * 0.36, 0.32, 0.08], [0.27, 0.07, 0.17], [0.2, 0, k * 0.35]) } eyes(h, 0.36, 0.06, 0.07, 0.22, '#fff3c9')
-    p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.45) o.castShadow = false }); return fuse(p)
+    p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.45) o.castShadow = false }); p.wobble = [c]; return fuse(p)
   },
   mushroom() { // an old forest king: one huge drooping cap on a squat stalk, roots for feet, long thin arms
     const p = base(), b = p.body, m = mat('#f2d9a6', 0.16), m2 = mat('#d3ae74', 0.12), red = mat('#c23f34'), spot = mat('#fff1d6'), gill = mat('#f3c98c', 0.3), root = mat('#ad8653', 0.08), wood = mat('#6b4a30'), moss = mat('#7f9a4a'), lit = shine('#ffb648', 0.8)
@@ -315,7 +325,7 @@ const MAKE = {
     crown(c, 1.32, 0.62, 8)
     // a crooked staff with a lantern mushroom
     const w = p.pole = group(p.armR, -1, -0.92, 0.8); add(w, 'tube', wood, [0, -0.1, 0], [0.085, 1.7, 0.085], [0, 0, 0.06]); add(w, 'tube', wood, [-0.12, 1.2, 0], [0.075, 1.1, 0.075], [0, 0, 0.13]); add(w, 'cap', lit, [-0.2, 1.72, 0], [0.42, 0.42, 0.42]); add(w, 'cone', gill, [-0.2, 1.7, 0], [0.34, 0.16, 0.34], [Math.PI, 0, 0]); const g = glow('#ffc46a', 1.7, 0.45); g.position.set(-0.2, 1.8, 0); w.add(g); tuft(w, wood, [-0.06, 0.9, 0], [1, 0.8, 0], 0.06, 0.4)
-    p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.5) o.castShadow = false }); return fuse(p)
+    p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.5) o.castShadow = false }); hinge(p, 1.4, o => o.y > 1.5, 0, 0.9, -0.56, 0.04); p.wobble = [c]; return fuse(p)
   },
   troll() { // a shaggy troll of the snow, hunched over long arms, with a little cave of ice where its belly should be
     const p = base(), b = p.body, fur = mat('#eef4f8', 0.05), fur2 = mat('#bccfdf'), hide = mat('#7f98b0'), hide2 = mat('#627a94'), ice = mat('#a9dcf2', 0.18), lit = shine('#8fdcff', 0.75), wood = mat('#6b5444'), white = mat('#ffffff'); p.sink = 0.55
@@ -337,7 +347,7 @@ const MAKE = {
     // icicles on its back, and a club: a tree trunk with a block of ice frozen onto it
     for (let i = 0; i < 7; i++) tuft(b, ice, [(i - 3) * 0.26, 3.08 - Math.abs(i - 3) * 0.08, -0.62], [(i - 3) * 0.2, 1, -0.75], 0.15, 1 - Math.abs(i - 3) * 0.14)
     const w = p.pole = group(p.armR, -0.1, -1.86, 0.36); add(w, 'pole', wood, [0, 0.5, 0], [0.13, 2, 0.13], [Math.PI, 0, 0]); add(w, 'crag', ice, [0, 1.75, 0], [0.42, 0.66, 0.42]); add(w, 'crag', lit, [0.05, 1.5, 0.12], [0.26, 0.3, 0.3]); for (let i = 0; i < 9; i++) { const a = i * 2.4; tuft(w, ice, [Math.sin(a) * 0.28, 1.35 + i * 0.1, Math.cos(a) * 0.28], [Math.sin(a), 0.35, Math.cos(a)], 0.12, 0.46) } tuft(w, ice, [0, 2.2, 0], [0, 1, 0], 0.2, 0.6)
-    p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.6) o.castShadow = false }); return fuse(p)
+    p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.6) o.castShadow = false }); hinge(p, 1.35, o => o.y > 1.3 || o.z > 0.6, -0.52, 0.09, -0.98, 0.04); return fuse(p)
   },
   twins() { // two winged knights of the sky: the sun, tall and slim, and the moon, small and round
     const p = base(), sun = { cloth: mat('#e39a34', 0.08), deep: mat('#b0512a'), pale: mat('#fff0d2', 0.1), light: shine('#ffd76a', 0.7) }, moon = { cloth: mat('#7488d6', 0.08), deep: mat('#424f9e'), pale: mat('#e6edff', 0.1), light: shine('#dfe9ff', 0.7) }, face = mat('#ffe3c4', 0.08)
@@ -360,7 +370,7 @@ const MAKE = {
     add(h2, 'crescent', moon.light, [0, 0.95, -0.02], [0.52, 0.52, 0.8]); add(h2, 'hoop', gold(), [0, 0.3, 0.02], [0.46, 0.44, 0.6], [Math.PI / 2, 0, 0])
     p.twin = { armL: arm(B, moon, 1, 0.86, 1.88, 0.16), armR: arm(B, moon, -1, 0.86, 1.88, 0.16) }; wings(B, moon, 1.7, 0.8)
     const d = p.shield = group(p.twin.armL, 0, -0.8, 0.5), disc = group(d, 0.05, 0.1, 0.24); add(disc, 'tube', gold(), [0, 0, -0.03], [0.7, 0.08, 0.7], [Math.PI / 2, 0, 0]); add(disc, 'ball', moon.light, [0, 0, 0], [0.62, 0.62, 0.15]); for (const [x, y, r] of [[-0.22, 0.2, 0.14], [0.2, 0.27, 0.09], [0.24, -0.14, 0.16], [-0.14, -0.24, 0.1]]) add(disc, 'ball', '#a9b7e6', [x, y, 0.11], [r, r, 0.05])
-    p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.5) o.castShadow = false }); return fuse(p)
+    p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.5) o.castShadow = false }); elbows(p, 0, -0.6); elbows(p.twin, 0, -0.6); p.hem = [bend(A, [0, 1, 0], o => o.y < 0.9), bend(B, [0, 1.2, 0], o => o.y < 0.95)]; p.heads = [h1, h2]; return fuse(p)
   },
   giant() { // a mountain that stood up: boulders over a core, a mossy beard, one great eye asleep in its belly. Then lava, then gold
     const st = skin(['#949a90'], ['#3b302e'], ['#d9a441', 0.16]), in_ = skin(['#6a6f67'], ['#ff6a1f', 0.95], ['#fff0b8', 0.6]), moss = skin(['#6f8a4e'], ['#ff8a26', 0.8], ['#8fc45a', 0.15])
@@ -388,7 +398,7 @@ const MAKE = {
     const blaze = (to, x = 0, y = 0, z = 0) => { const g = group(later(p, 0, group(to, x, y, z))); flames.push(g); return g }
     for (const k of [-1, 1]) {
       const to = p[k > 0 ? 'armL' : 'armR'], a = blaze(to); for (const [x, y, z, s, r] of [[0.05, 0.75, 0, 1.05, 0.12], [0.42, 0.5, 0.15, 0.75, 0.7], [0.1, 0.55, -0.42, 0.7, 0.15]]) { const at = [k * x, y, z], up = [k * Math.sin(r), Math.cos(r), z * 0.9]; tuft(a, dark, [at[0], y - 0.4 * s, z], up, 0.42 * s, 1.25 * s); add(a, 'cone', lava, [at[0] + up[0] * 0.5 * s, y + 0.52 * s, z * 1.45], [0.2 * s, 0.6 * s, 0.2 * s], [z * 0.9, 0, -k * r]) }
-      for (let i = 0; i < 5; i++) slab(a, lava, k * 0.42 + Math.sin(i * 1.3) * 0.48, -2.12 + Math.cos(i * 2.1) * 0.28, 0.18 + Math.cos(i * 1.3) * 0.48, 0.2); const g = glow('#ff7a22', 2.6, 0.4); g.position.set(k * 0.42, -2.1, 0); a.add(g)
+      const fist = blaze(to, k * 0.42, -2.1, 0); for (let i = 0; i < 5; i++) slab(fist, lava, Math.sin(i * 1.3) * 0.48, -0.02 + Math.cos(i * 2.1) * 0.28, 0.18 + Math.cos(i * 1.3) * 0.48, 0.2); fist.add(glow('#ff7a22', 2.6, 0.4))
       const f = blaze(to, k * 0.12, 1, 0); for (let i = 0; i < 4; i++) tuft(f, fire[i % 3], [0, 0, 0], [k * (i - 1) * 0.3, 1, (i % 2) * 0.5 - 0.25], 0.45, 1.1 - i * 0.12, 'flame'); const w = blaze(to, k * 0.42, -2, 0.1); for (let i = 0; i < 5; i++) tuft(w, fire[i % 3], [Math.sin(i * 1.26) * 0.4, 0, Math.cos(i * 1.26) * 0.4], [Math.sin(i * 1.26) * 0.5, 1, Math.cos(i * 1.26) * 0.5], 0.36, 0.85, 'flame')
     }
     const eye = later(p, 0, group(b, 0, 1.85, 0.88)); add(eye, 'ball', dark, [0, 0, -0.08], [0.62, 0.47, 0.2]); add(eye, 'ball', shine('#ffd23f', 1.1), [0, 0, 0], [0.5, 0.37, 0.2]); add(eye, 'ball', shine('#ff4a12', 1), [0, 0, 0.12], [0.23, 0.29, 0.12]); add(eye, 'ball', '#1d0f0a', [0, 0, 0.21], [0.085, 0.22, 0.06]); eye.add(glow('#ff8a2a', 2.4, 0.45)); p.belly = eye
@@ -400,6 +410,7 @@ const MAKE = {
     circling(p, 1.9, 2.9, 7, (g, i) => slab(g, i % 2 ? shine('#ffd36b', 0.6) : st, 0, 0, 0, 0.26 + (i % 3) * 0.08))
     for (const g of flames) g.traverse(o => { o.castShadow = false }); p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.4) o.castShadow = false })
     p.morph = v => { small.visible = v < 2; small.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))); flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }) }
+    hinge(p, 1.5, o => o.y > 1.6 || (o.z > 0.5 && o.y > 1.2), -0.5, 0.42, -0.9, 0.03)
     return fuse(p)
   },
   wolf() { // a lean moon wolf, then one that swallowed the moon, then the full moon itself
@@ -431,6 +442,7 @@ const MAKE = {
     for (const k of [-1, 1]) { const w = lit(later(p, 1, plumes(b, k, shine('#5f8cff', 0.5), shine('#dbe7ff', 0.5), 1.2))); w.position.set(k * 0.4, 2.6, -0.1); p.wings.push(w) }
     circling(p, 1.1, 2.9, 5, (g, i) => add(g, 'ball', shine('#eaf2ff', 0.9), [0, 0, 0], 0.13 + 0.035 * i)); p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.6) o.castShadow = false })
     p.morph = v => { horns.visible = v > 0 && v < 2 }
+    p.hips = bend(b, [0, 2.3, -0.65], o => o.z < -0.75); const nk = bend(b, [0, 2.5, 0.7], o => o.z > 0.85 && o.y > 2.4); p.neck = [nk, bend(nk, [0, 0.55, 0.7], (o, w) => w == h)]; p.whip = whip(p.tail, [[0, 0.02, -0.35], [0, 0.12, -0.75], [0, 0.32, -1.12], [0, 0.62, -1.42]])
     return fuse(p)
   },
   stag() { // a stag, then a beast of embers, then a walking golden tree
@@ -475,6 +487,7 @@ const MAKE = {
     p.morph = v => { // the old antlers give way to the burning ones, then the fire goes out as the leaves come in
       small.forEach(a => { a.visible = v < 1; a.scale.setScalar(Math.max(0.001, 1 - v)) }); flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }); leaves.forEach(g => { g.visible = v > 1 })
     }
+    p.hips = bend(b, [0, 2.7, -0.65], o => o.z < -0.75); const nk = bend(b, [0, 2.75, 0.7], (o, w) => o.z > 0.85 || (o.y > 3.2 && o.z > 0.5) || w == mane); p.neck = [nk, bend(nk, [0, 1.35, 0.75], (o, w) => w == h)]
     return fuse(p)
   },
   dragon() { // a long-necked dragon shaggy with frost, then one with lightning in its horns, then the crown of winter
@@ -557,6 +570,7 @@ const MAKE = {
     circling(p, 1.05, 3.1, 7, (g, i) => { twinkle(g, 0, 0, 0, 0.26 + (i % 3) * 0.06); knit(g) })
     p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.6) o.castShadow = false })
     p.morph = v => { flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }) }
+    p.hips = bend(b, [0, 1.9, -0.75], (o, w) => o.z < -0.9 || w == sky); p.neck = [bend(b, [0, 2.2, 0.65], o => o.z > 0.8 && o.y > 1.2)]; p.whip = whip(p.tail, [[0, -0.35, -0.4], [0, -0.4, -0.85], [0, -0.1, -1.25]]); p.jaw = bend(h, [0, -0.22, 0.2], o => o.y < -0.35 && o.z > 0.4)
     fuse(p); p.made.push(...made); return p
   },
   king() { // a tall ragged king of shadow, then of violet flame, then a golden lord
@@ -604,7 +618,7 @@ const MAKE = {
     for (const g of [...flames, ring]) g.traverse(o => { o.castShadow = false })
     p.root.traverse(o => { if (o.isMesh && Math.max(...o.scale) < 0.6) o.castShadow = false }) // small parts sit in a big part's shadow anyway
     p.morph = v => { flames.forEach(g => { g.visible = v > 0 && v < 2; g.scale.setScalar(Math.max(0.001, Math.min(1, 2 - v))) }); const w = Math.max(0, Math.min(1, v - 1)); cape.scale.set(1 + 0.35 * w, 1 + 0.06 * w, 1 + 0.35 * w); steel.forEach(o => { o.visible = v < 2 }) }
-    steel.forEach(o => { o.userData.keep = 1 }); return fuse(p)
+    steel.forEach(o => { o.userData.keep = 1 }); hinge(p, 2, o => o.y > 2.1, -0.85, 0, -0.8); return fuse(p)
   },
 }
 // Wild bosses come in two builds: a hunched ogre, and a beast of one of five kinds. Both take a hat on a head about 0.5 wide.
@@ -655,7 +669,8 @@ MAKE.wild = o => { // put together from the parts the rules picked
   if (o.hat == 'leaves') { for (let i = 0; i < 12; i++) { const a = i * 2.4, r = i < 7 ? 1 : 0.35; tuft(h, i % 3 ? '#8fb04e' : '#c7d36a', [Math.sin(a) * 0.3 * r, 0.33 + (1 - r) * 0.12, Math.cos(a) * 0.3 * r - 0.05], [Math.sin(a) * r, 0.75, Math.cos(a) * r - 0.1], 0.36, 0.72, 'petal') } for (const [x, z] of [[0.2, 0.25], [-0.25, 0.15], [0.05, -0.3]]) add(h, 'ball', ac, [x, 0.56, z], 0.11) }
   if (o.hat == 'spikes') for (let i = 0; i < 6; i++) for (const k of i % 2 ? [0] : [-1, 1]) o.beast ? tuft(b, ac, [k * 0.18, H + 0.88 * (i < 1 ? 1.05 : 1) - Math.max(0, i - 3) * 0.06, 0.5 - i * 0.3], [k * 0.35, 1, -0.55], 0.17, 0.75) : tuft(b, ac, [k * 0.3, 2.85 - i * 0.24, -0.6 - Math.sin(i * 0.6) * 0.14], [k * 0.4, 0.75, -1], 0.18, 0.8)
   if (o.wings) for (const k of [-1, 1]) { const w = plumes(b, k, ac, m2, 1.05); w.position.set(k * 0.42, o.beast ? H + 0.55 : 2.35, o.beast ? -0.1 : -0.6); p.wings.push(w) }
-  p.root.traverse(o => { if (o.isMesh && o.geometry != geos.skin && Math.max(...o.scale) < 0.5) o.castShadow = false }); return fuse(p)
+  p.root.traverse(o => { if (o.isMesh && o.geometry != geos.skin && Math.max(...o.scale) < 0.5) o.castShadow = false }); if (o.beast) { p.hips = bend(b, [0, H + 0.2, -0.6], o => o.z < -0.75); p.neck = [bend(b, [0, H + 0.4, 0.6], o => o.z > 0.8 && o.y > H + 0.2)]; if (o.animal == 'HOUND') p.whip = whip(p.tail, [[0, 0.18, -0.45], [0, 0.6, -0.75]]) } else hinge(p, 1.15, o => o.y > 1.2, -0.45, 0.08, -0.92, 0.02)
+  return fuse(p)
 }
 export function creature(kind, look) {
   const p = MAKE[kind](look)

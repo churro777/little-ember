@@ -196,31 +196,60 @@ function actCreature(p, dt, size, beat, far) { // beat: null while just standing
   else if (beat?.st == 'hit') back = beat.dodge || (beat.pal && !beat.blast) ? 0 : sin(PI * clamp((beat.t / beat.dur - 0.4) / 0.6)) * (beat.blast ? 1.7 : 1)
   const a = beat?.atk || 'charge', arm = wind > WIND ? 0 : up * (1 - strike)
   b.scale.y = 1 + sin(t * 1.6) * 0.018 + arm * 0.08 - strike * 0.08; b.position.y = p.pair ? sin(t * 1.3) * 0.2 : 0
+  // step: walking, left and right. air: in the leap of a slam. beast: on four legs, and not a dragon, which has its own ways
+  const step = (p.steps || 0) * sin(t * 9), air = a == 'slam' && wind >= 0 ? sin(PI * clamp((wind - WIND + 0.4) / 0.38)) : 0, beast = p.quad && !p.flies, guard = beat?.dodge ? sin(PI * clamp(beat.t / beat.dur)) : 0, run = a == 'charge' ? strike : 0
+  let wx = sin(t * 1.6) * 0.03 - back * 0.3 + (p.slump || 0) * 0.4 + guard * 0.2, wy = sin(t * 0.8) * 0.07 - step * 0.14, eL = 0.3 + (p.steps || 0) * 0.3 + guard * 1.2, eR = eL, crouch = 0.08 + sin(t * 1.6) * 0.04 + guard * 0.45 + back * 0.15 // the waist, the elbows, the knees
   let pitch = -back * 0.28, yaw = 0, aL = sin(t * 1.6) * 0.06, aR = aL, out = 0.08
-  if (a == 'slam') { pitch += p.quad ? -arm * 0.5 + strike * 0.14 : -arm * 0.14 + strike * 0.2; aL = aR = -arm * 2.75 - strike * 0.9 }
+  if (p.waist) { aL += step * 0.4; aR -= step * 0.4 }
+  if (a == 'slam') { pitch += p.quad ? -arm * 0.5 + strike * 0.14 : (-arm * 0.14 + strike * 0.2) * (p.waist ? 0.4 : 1); aL = aR = -arm * 2.75 - strike * 0.9; wx += strike * 0.55 - arm * 0.35; eL = eR = 0.3 + arm - strike * 0.25; crouch += arm * 0.5 + strike * 0.35 } // gathers itself, fists behind its head, then folds over them
   if (a == 'sweep' && p.rake) yaw = p.rake * clamp((wind + BLOW - WIND) * 0.75, -0.5, 0.35) * (wind > WIND ? strike : up) // turns along with its breath
-  else if (a == 'sweep') { yaw = arm * 0.55 - strike * 0.5; aR = -arm * 1.6 - strike * 1.3; out += arm * 0.8 }
-  if (a == 'orb') { aL = aR = -arm * 1.5 - strike * 1.7; pitch += p.quad ? -arm * 0.2 : 0 }
+  else if (a == 'sweep') { yaw = (arm * 0.55 - strike * 0.5) * (p.waist ? 0.45 : 1); wy += arm * 0.7 - strike * 0.85; wx += strike * 0.15; eR += arm * 0.8 - strike * 0.3; eL += arm * 0.5; crouch += (arm + strike) * 0.3; // winds up from the waist; the arm comes round last
+    aR = -arm * 1.6 - strike * 1.3; out += arm * 0.8 }
+  if (a == 'orb') { wx += strike * 0.3 - arm * 0.28; eL = eR = 0.3 + arm * 0.9 - strike * 0.25; crouch += arm * 0.3; aL = aR = -arm * 1.5 - strike * 1.7; pitch += p.quad ? -arm * 0.2 : 0 }
   if (far) fwd = strike * far - arm * 1.1 // draws back, then goes all the way
   if (p.pair) p.pair.forEach((g, i) => { g.position.x = (i ? 1 : -1) * (1.5 - strike * 0.8) })
-  if (a == 'charge') { pitch += arm * 0.1 - strike * 0.1; aL = aR = arm * 0.7 - strike * 1.4 }
+  if (a == 'charge') { pitch += arm * 0.1 - strike * 0.1; aL = aR = arm * 0.7 - strike * 1.4; if (p.waist) { const q = sin(t * 14) * 0.5 * strike; aL += q; aR -= q; wy -= q * 0.5 } wx += arm * 0.2 + strike * 0.3; eL += arm * 0.6 + strike * 0.5; eR = eL; crouch += arm * 0.4 + strike * 0.12 }
   if (beat?.dodge) { const g = sin(PI * clamp(beat.t / beat.dur)); pitch = -g * 0.12; aL = aR = -g * 2; out = -g * 0.45 } // arms up in front
   lean(p.root, 'x', pitch, dt, 14); lean(p.root, 'y', yaw + (p.face || 0), dt, 12)
   for (const w of [p, p.twin]) for (const [k, q, sg] of [['armL', aL, 1], ['armR', aR, -1]]) if (w?.[k]) { lean(w[k], 'x', q, dt, 14); lean(w[k], 'z', sg * out, dt) }
-  if (p.head) p.head.rotation.y = sin(t * 0.7) * 0.08
-  if (p.cape) p.cape.rotation.x = 0.05 + sin(t * 1.3) * 0.04 + strike * 0.3
-  if (p.blade) { lean(p.blade, 'x', p.friend ? 1.45 : 0.4 + strike * 0.75, dt, 14); lean(p.blade, 'y', p.friend ? 0 : -0.3 + strike * 0.8, dt, 14) } // the wrist brings the sword down on the knight; a friend rests it on the ground
-  if (p.pole) { lean(p.pole, 'x', strike * 1.3 - aR, dt, 14); if (p.shield) lean(p.shield, 'x', -aL, dt, 14) } // the wrists keep a halberd, staff or shield upright, until the strike comes down
-  for (const l of p.legs) if (l.low) l.low.rotation.x = max(0, l.rotation.x * l.fold) * 0.9 // knees and elbows fold as the leg swings
+  if (p.waist) { lean(p.waist, 'x', wx, dt, 14); lean(p.waist, 'y', wy, dt, 13); lean(p.waist, 'z', sin(t * 0.9) * 0.05 + step * 0.05, dt) }
+  for (const w of [p, p.twin]) if (w?.lowL) { lean(w.lowL, 'x', -max(0, eL), dt, 18); lean(w.lowR, 'x', -max(0, eR), dt, 18) }
+  if (p.head) { p.head.rotation.y = sin(t * 0.7) * 0.08 - (p.waist ? p.waist.rotation.y * 0.7 : 0); if (!p.flies) lean(p.head, 'z', sin(t * 0.9 + 1) * 0.07 + back * 0.25, dt, 12) } // keeps its eyes on the knight while the body turns
+  p.heads?.forEach((g, i) => { g.rotation.set(strike * 0.2 - arm * 0.2 - back * 0.3, sin(t * 0.8 + i * 2) * 0.2, sin(t * 1.1 + i) * 0.08) })
+  p.hem?.forEach((g, i) => { lean(g, 'x', sin(t * 1.7 - i) * 0.12 - arm * 0.25 + strike * 0.75, dt, 7); g.rotation.z = sin(t * 1.3 + i * 2) * 0.1 }) // robes trail behind
+  p.wobble?.forEach(g => { g.userData.x ??= g.rotation.x; lean(g, 'x', g.userData.x + sin(t * 1.6 - 1) * 0.04 + arm * 0.16 - strike * 0.24 + back * 0.2, dt, 9); lean(g, 'z', sin(t * 1.1 - 0.6) * 0.05 - step * 0.07, dt, 9) }) // a loose cap or shell comes along a little late
+  p.pinch?.forEach(g => { const k = g.userData.side; lean(g, 'y', -k * (0.08 + max(0, sin(t * 1.7 + k)) ** 14 * 0.5 + arm * 0.8), dt, 22) }) // snip, snip
+  if (p.hips) { lean(p.hips, 'x', sin(t * 1.6) * 0.03 + (a == 'slam' ? strike * 0.15 - arm * 0.25 : a == 'charge' ? arm * 0.16 + sin(t * 14) * 0.22 * strike : 0) - back * 0.15, dt, 16); lean(p.hips, 'y', sin(t * 0.9) * 0.05 + step * 0.1 + (a == 'sweep' ? strike * 0.3 - arm * 0.25 : 0), dt, 12) } // the back bends
+  if (p.cape) { lean(p.cape, 'x', 0.07 + sin(t * 1.3) * 0.05 + strike * 0.4 + abs(step) * 0.1, dt, 7); p.cape.rotation.z = sin(t * 0.9 - 1) * 0.05 }
+  if (p.blade) { lean(p.blade, 'x', p.friend ? 1.45 + eR : 0.4 + strike * 0.75 + eR - 0.3, dt, 14); lean(p.blade, 'y', p.friend ? 0 : -0.3 + strike * 0.8, dt, 14) } // the wrist brings the sword down on the knight; a friend rests it on the ground
+  if (p.pole) { lean(p.pole, 'x', strike * 1.3 - aR + (p.lowR ? max(0, eR) - wx : 0), dt, 14); if (p.shield) lean(p.shield, 'x', -aL + (p.lowL ? max(0, eL) - wx : 0), dt, 14) } // the wrists keep a halberd, staff or shield upright, until the strike comes down
   if (p.tail) p.tail.rotation.y = sin(t * 1.4) * 0.3
   for (const w of p.wings) { w.rotation.y = w.userData.side * (0.3 + sin(t * 1.5) * 0.22); if (w.userData.flap) w.rotation.z = w.userData.side * sin(t * (p.up ? 5 : 1.6)) * (p.up ? 0.42 : 0.1)
     if (w.hand) { const k = w.userData.side, f = t * (p.up ? 5 : 1.6) - 1; w.rotation.z += k * (arm * 0.4 - strike * 0.45); w.hand.rotation.y = k * (p.up ? 0.25 + cos(f) * 0.45 : 0.75 + sin(f) * 0.2) * (1 - arm * 0.9); w.hand.rotation.z = k * sin(f) * (p.up ? 0.4 : 0.08) } } // the wrist trails behind each beat, and opens wide before a strike
   p.whip?.forEach((g, i) => { g.rotation.y = sin(t * 1.9 - i * 0.8) * (0.12 + i * 0.05); g.rotation.x = sin(t * 1.4 - i * 0.7) * 0.09 + (p.up || 0) * 0.07 - arm * 0.12 }) // a wave runs down the tail
   if (p.neck) { // draws back like a swan, then snaps forward; the last joint keeps the head level
-    let bent = 0; p.neck.forEach((g, i) => { const x = i < 3 ? sin(t * 1.5 - i * 0.9) * 0.1 + arm * (i ? 0.05 : -0.5) + strike * 0.2 : -bent * 0.8; bent += x; g.rotation.x = x; g.rotation.y = sin(t * 0.9 - i * 0.7) * 0.1 + (a == 'sweep' && wind >= 0 ? (p.rake || 0) * clamp((wind + BLOW - WIND) * 0.2, -0.13, 0.1) * max(arm, strike) : 0) })
+    const n = p.neck.length - 1, low = a == 'charge' && !p.flies; let bent = 0; p.neck.forEach((g, i) => { const x = i < n || !i ? sin(t * 1.5 - i * 0.9) * (p.flies ? 0.1 : 0.05) + (low ? arm * 0.45 + strike * 0.3 : arm * (i ? 0.05 : -0.5) + strike * 0.2) - (p.flies ? 0 : back * 0.35) : low ? 0 : -bent * 0.8; // a charge goes in head down
+      bent += x; g.rotation.x = x; g.rotation.y = sin(t * 0.9 - i * 0.7) * 0.1 + (a == 'sweep' && wind >= 0 ? (p.rake || 0) * clamp((wind + BLOW - WIND) * 0.2, -0.13, 0.1) * max(arm, strike) : 0) })
   }
-  if (p.jaw) p.jaw.rotation.x = a == 'orb' ? 0.15 + arm * 0.35 + strike * 0.45 : 0.08 + sin(t * 1.1) * 0.05
-  p.legs.forEach((l, i) => { l.rotation.x = a == 'charge' && arm + strike ? sin(t * 14 + i * PI) * (0.18 * arm + 0.6 * strike) : l.rotation.x * 0.9 })
+  if (p.jaw) p.jaw.rotation.x = a == 'orb' || beast ? 0.12 + arm * 0.35 + strike * 0.45 : 0.08 + sin(t * 1.1) * 0.05
+  const two = p.waist && p.legs[0]?.low; if (two) { p.crouch = mix(p.crouch || 0, crouch, 1 - exp(-14 * dt)); b.position.y = -p.legs[0].position.y * (1 - cos(p.crouch)) * (1 - air) }
+  if (beast && a == 'slam') b.position.y = arm * 0.3 // up on its hind legs
+  p.legs.forEach((l, i) => {
+    let x = a == 'charge' && arm + strike ? sin(t * 14 + i * PI) * (0.18 * arm + 0.6 * strike) : l.rotation.x * 0.9, bent = 0, side = 0
+    if (two && !run) { x = -p.crouch; bent = 2 * p.crouch + max(0, -cos(t * 9 + i * PI)) * (p.steps || 0) * 0.8 } // the foot stays under the hip, and lifts to step
+    if (beast && wind >= 0) {
+      const fore = i < 2, k = i % 2 ? 1 : -1
+      if (a == 'slam') { x = fore ? arm * (sin(t * 9 + i * PI) * 0.3 - 0.8) - strike * 0.15 : arm * 0.55; bent = fore ? arm * 1.2 : 0 }
+      if (a == 'charge') { x = sin(t * 14 + (fore ? 0 : PI) + (i % 2) * 0.6) * 0.75 * strike + (i ? 0 : (sin(t * 11) * 0.35 + 0.1) * arm); if (!fore) x -= arm * 0.2 } // paws the ground, then gallops
+      if (a == 'sweep') { if (i == 1) { x = strike * 0.35 - arm * 1.25; bent = arm * 0.8; side = k * (arm * 0.45 - strike * 0.45) } else x = 0 } // a swipe with one paw
+      if (a == 'orb') x = (fore ? 0.12 : -0.12) * arm
+    }
+    if (p.legs[0].low && wind >= 0 && !p.flies) x = mix(l.rotation.x, x, 1 - exp(-20 * dt))
+    l.rotation.x = x; if (beast) lean(l, 'z', side, dt, 18)
+    if (l.low) { const f = max(0, x * l.fold) * (two ? 1.3 : 0.9) + bent; l.low.rotation.x = p.flies ? f : mix(l.low.rotation.x, f, 1 - exp(-22 * dt)) } // knees and elbows fold as the leg swings
+    if (l.tip) { const up = max(0, sin(t * 9 + i * 2.2)) * (p.steps || 0) + max(0, sin(t * 0.9 + i * 2.4)) ** 10 * 0.5; l.rotation.z = l.side * (up * 0.28 + arm * 0.22 - strike * 0.1); l.tip.rotation.z = l.side * (up * 0.2 - arm * 0.3 + strike * 0.12) } // a crab lifts its legs one by one
+  })
+  if (p.pinch) b.position.y = -arm * 0.22
   p.root.scale.setScalar(size); return fwd
 }
 const ROLL = 0.8, LIE = 1.7, SIT = 2.8, BACK = 2.8, STAG = 0.45; let hurt = 0, stag = 0, stagA = 0, still = 0 // seconds left of being knocked down, and of a stagger (from which side); still: the short slow moment as a hit lands
@@ -393,7 +422,7 @@ function actLevel(dt) {
     const prowl = foe && m == 'beat' && !won, moving = prowl && (b.st != 'wind' || b.t > WIND + 0.5) && s.idle < 25
     if (moving) boss.pace = (boss.pace || 0) + dt
     const wasX = boss.x || 0; boss.x = wasX + ((prowl ? sin((boss.pace || 0) * 1.5) * (e.type == 'boss' ? 2.8 : 1.9) : 0) - wasX) * (1 - exp(-4 * dt)); boss.face = won ? 0 : Math.atan2(-boss.x * (1 - near), STOP[e?.type] || 7)
-    const steps = clamp(abs(boss.x - wasX) / max(dt, 0.001) / 2); if (moving && !(boss.up > 0.5)) boss.legs.forEach((l, i) => { l.rotation.x = sin(clock * 9 + (i + (i >> 1)) * PI) * (boss.whip ? 0.65 : 0.45) * steps }) // four legs trot: opposite corners together
+    const steps = boss.steps = clamp(abs(boss.x - wasX) / max(dt, 0.001) / 2) * (moving ? 1 : 0); if (moving && !(boss.up > 0.5)) boss.legs.forEach((l, i) => { l.rotation.x = sin(clock * 9 + (i + (i >> 1)) * PI) * (boss.whip ? 0.65 : 0.45) * steps }) // four legs trot: opposite corners together
     const knock = b?.st == 'hit' && b.blast && foe ? sin(PI * clamp((b.t / b.dur - 0.45) / 0.55)) * 1.6 : 0
     // between hits it steps in, backs off, and feints a quick lunge
     const wander = moving && b.st == 'ready' ? sin(boss.pace * 1.1) * 0.9 + max(0, sin(boss.pace * 2.3)) ** 8 * 1.1 : 0; boss.step = mix(boss.step || 0, wander, 1 - exp(-6 * dt))
@@ -404,10 +433,11 @@ function actLevel(dt) {
     if (foe && b?.st == 'wind' && b.atk == 'slam') y += sin(PI * clamp((b.t - WIND + 0.4) / 0.38)) * 0.9 // leaps, and lands on the beat
     // How a boss changes, all in plain sight: it sinks to the ground, beaten; then the new power spreads over it, piece by piece; then it rises.
     const h = boss.head; if (h) boss.headX ??= h.rotation.x // the twins have two
+    if (!spec) boss.slump = 0
     if (spec) {
       const down = ease(s.t / 1.1) * (1 - ease((s.t - 4.5) / 1)), lift = spec.prop == 'moon' ? 1.2 : t0 + 0.6
-      y -= down * size * (boss.sink || (boss.quad ? 0.72 : 0.58)); lean(boss.root, 'x', down * (boss.quad ? 0.06 : 0.16), dt); boss.legs.forEach((l, i) => { l.rotation.x = down * (boss.quad && i < 2 ? -1.1 : 1.1) })
-      boss.neck?.forEach((g, i) => { g.rotation.x += down * (i < 3 ? 0.22 : -0.2) })
+      y -= down * size * (boss.sink || (boss.quad ? 0.72 : 0.58)); lean(boss.root, 'x', down * (boss.quad ? 0.06 : 0.16), dt); boss.slump = down; boss.legs.forEach((l, i) => { if (boss.waist && l.low) { l.rotation.x = down * 0.1; l.low.rotation.x = down * 1.5 } else l.rotation.x = down * (boss.quad && i < 2 ? -1.1 : 1.1) }) // on its knees
+      boss.neck?.forEach((g, i) => { g.rotation.x += down * (i < boss.neck.length - 1 || !i ? 0.22 : -0.2) })
       h.rotation.x = boss.headX + 0.55 * ease(s.t / 0.9) - 1.05 * ease((s.t - lift) / 1) + 0.5 * ease((s.t - 6.3) / 0.9)
       const p = props[spec.prop]; if (p) { p.visible = true
         if (spec.prop == 'moon') { const q = ease((s.t - 1.3) / 1.7), gulp = ease((s.t - 2.75) / 0.5); boss.jaw.localToWorld(tip.set(0, 0.2, 0.9)); p.position.set(mix(5, tip.x, q), mix(17, tip.y, q), mix(-boss.d - 6, tip.z, q)); p.scale.setScalar(max(0.001, size * mix(1.5, 0.55, q) * (1 - gulp))) }
